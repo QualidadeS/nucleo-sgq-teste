@@ -3279,7 +3279,11 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
  html[data-nucleo-density="compact"] body :is(.btn,.top-btn,.side-item,.side-module-head) {min-height:44px!important}
 }
 </style>
-</head><body>
+<style>
+.pdca-sector-picker summary{cursor:pointer;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px}
+.pdca-sector-picker summary span{margin-left:6px;font-size:.85em}
+.pdca-sector-list{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;max-height:210px;overflow:auto;margin-top:6px}
+</style></head><body>
 
 <div id="nucleoLoadingOverlay" role="status" aria-live="polite" aria-busy="true">
   <div id="nucleoLoadingCard">
@@ -3302,6 +3306,7 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
       <button id="registerTabBtn" class="btn secondary" style="flex:1" onclick="showAuthMode('register')">Cadastrar-se</button>
     </div>
 
+    <p id="nucleoMaintenanceNotice" role="status" hidden><strong>Estamos em manutenção.</strong> O acesso está temporariamente restrito.</p>
     <form id="loginMode" onsubmit="event.preventDefault();loginUser()">
       <p>Informe seus dados para entrar.</p>
       <div class="label">Nome</div>
@@ -3407,7 +3412,7 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
     <div class="side-module" id="modulePersonal">
       <button class="side-module-head" type="button" onclick="toggleSideModule('modulePersonal')"><span class="side-num side-icon"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z"/><path d="M9 8h6M9 12h6M9 16h4"/><path d="M9 4V2h6v2"/></svg></span><span><b>Meu acompanhamento</b><small>Pendências e perfil</small></span><span class="side-module-arrow">›</span></button>
       <div class="side-module-body">
-        <button class="side-item" id="navActions" type="button" onclick="showActionsDashboard()"><span class="side-num">✓</span><span><b>Ações</b><small>Minhas, atribuídas e PDCAs</small></span></button>
+        <button class="side-item" id="navActions" type="button" onclick="showActionsDashboard()"><span class="side-num">✓</span><span><b>Ações</b><small>Minhas, atribuídas e PDCAs</small></span><span id="documentActionCount" class="side-pending-badge" hidden></span></button>
         <button class="side-item admin-only" id="navContests" type="button" onclick="showContestations()" style="display:none"><span class="side-num">?</span><span><b>Contestações</b><small>Analisar solicitações</small></span><span id="contestSidebarBadge" class="side-pending-badge hidden">0</span></button>
         <button class="side-item" id="navPendingHub" type="button" onclick="showPendingHub()"><span class="side-num side-icon"><svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 1 7 7v4l2 3H3l2-3v-4a7 7 0 0 1 7-7Z"/><path d="M9 20h6"/></svg></span><span><b>Pendências</b><small>Minha central</small></span></button>
       </div>
@@ -3450,7 +3455,6 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
       </button>
       <div class="top-sync-controls">
         <button class="top-btn" type="button" onclick="syncNow()">↻ Sincronizar</button>
-        <button class="top-btn" type="button" id="nucleoTestMail" hidden>Enviar teste</button>
         <button class="top-btn top-kpi-button" type="button" onclick="nucleoOpenKpiEditor()" title="Personalizar indicadores" aria-label="Personalizar indicadores">⚙</button>
       </div>
       <span id="syncMsg" role="status" title="Clique para ler a mensagem completa" onclick="if(this.textContent)alert(this.textContent)" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(11px * var(--nucleo-font-scale, 1));cursor:pointer"></span>
@@ -3660,8 +3664,8 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
   <section id="nucleoSystemDrive" class="settings-block" aria-labelledby="nucleoSystemDriveTitle">
     <h3 id="nucleoSystemDriveTitle">Unidades e pastas do Drive</h3>
     <label>Unidade <select id="nucleoSystemDriveUnit" onchange="nucleoLoadSystemDriveFolders()">
-      <option value="matriz">SETA SC — Matriz</option>
-      <option value="filial">SETA ES — Unidade Linhares</option>
+      <option value="matriz">Unidade São Bento do Sul</option>
+      <option value="filial">Unidade Linhares</option>
     </select></label>
     <div id="nucleoSystemDriveFields"></div>
     <button type="button" class="btn primary" onclick="nucleoSaveSystemDriveFolders(this)">Salvar pastas da unidade</button>
@@ -3723,8 +3727,9 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
     <button id="assignedActiveTab" class="btn primary" type="button" onclick="setAssignedLifecycle('active')">Precisa de resposta</button>
     <button id="assignedHistoryTab" class="btn secondary" type="button" onclick="setAssignedLifecycle('history')">Histórico</button>
   </div>
+  <div id="assignedCompletionStatus" class="card small" role="status" aria-live="polite" aria-atomic="true" style="padding:12px;margin:10px 0" hidden></div>
   <div class="assigned-filter-row">
-    <input id="search" placeholder="Buscar por número ou cliente" oninput="nucleoScheduleRoSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();nucleoRunRoSearch()}">
+    <input id="search" placeholder="Buscar por número, cliente ou destinatário" oninput="nucleoScheduleRoSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();nucleoRunRoSearch()}">
     <button id="assignedFilterButton" class="btn secondary" type="button" aria-haspopup="dialog" onclick="openAssignedFilters()">Filtros</button>
     <select id="assignedSectorFilter" aria-label="Setor responsável" onchange="render()"><option value="all">Todos os setores</option></select>
     <select id="assignedOriginFilter" onchange="render()"><option value="all">Todas as origens</option><option value="Interna">Interna</option><option value="Externa">Externa</option></select>
@@ -4008,7 +4013,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
 
 </section>
 <section id="pdcaImportView" class="card hidden"></section>
-<section id="pdcaView" class="card hidden"><button class="back" onclick="savePdcaDraftNow();showDetail()">← Voltar para a R.O.</button>
+<section id="pdcaView" class="card hidden"><button class="back" onclick="if(savePdcaDraftNow())showDetail()">← Voltar para a R.O.</button>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
   <div><h2 style="margin:0">Responder PDCA</h2><div id="pRo" class="small"></div></div>
   <span class="badge">17 perguntas obrigatórias</span>
@@ -4027,7 +4032,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
     <div><div id="stagePosition" class="small" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em"></div><h3 id="stageTitle" class="section-title" style="margin:4px 0"></h3><div id="stageSubtitle" class="small"></div></div>
     <span id="stageCompletionBadge" class="status-badge">0/0 respondidas</span>
   </div>
-  <div id="pdcaGeminiStatus" class="small" role="status">O Gemini revisa automaticamente após uma pausa no preenchimento.</div>
+  <div id="pdcaGeminiStatus" class="small" role="status">O Gemini revisa a resposta quando você sai da pergunta.</div>
   <div id="questions"></div>
 </div>
 
@@ -4039,14 +4044,14 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
     </div>
   </div>
   <div id="pdcaQualitySummary" class="small" style="margin-top:10px">A análise será atualizada durante o preenchimento.</div>
-  <div id="pdcaQualityList" class="pdca-quality-list"></div>
 </div>
 
 <div class="pdca-actions-block">
   <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
-    <div><b>Plano de ações</b><div class="small">A primeira ação usa P11/P12/P13. Você pode adicionar outras ações ao mesmo PDCA.</div></div>
+    <div><b>Plano de ações</b><div class="small">Organize as ações e os prazos já informados nas respostas. Confira o plano antes de enviar.</div></div>
     <button class="btn secondary" type="button" onclick="addPdcaAction()">+ Adicionar ação</button>
   </div>
+  <button class="btn secondary" type="button" onclick="analyzePdcaWithGemini(true)">Preencher com as respostas</button>
   <div id="pdcaActionsList"></div>
 </div>
 <div class="completion-box">
@@ -4055,7 +4060,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
 </div>
 <div class="actions" style="justify-content:space-between">
   <div><button id="prevStage" class="btn secondary" onclick="changeStage(-1)">← Etapa anterior</button><button id="nextStage" class="btn secondary" onclick="changeStage(1)">Próxima etapa →</button></div>
-  <div><button class="btn secondary" type="button" onclick="goFirstMissingQuestion()">Ir para primeira pendente</button><button class="btn secondary" onclick="savePdcaDraftNow()">Salvar rascunho</button><button id="sendPdcaBtn" class="btn primary" onclick="finishPDCA()" disabled>Enviar PDCA</button><div id="submitHint" class="submit-hint">Preencha todas as perguntas para liberar o envio.</div></div>
+  <div><button class="btn secondary" type="button" onclick="goFirstMissingQuestion()">Ir para primeira pendente</button><button class="btn secondary" type="button" onclick="savePdcaDraftNow(true)">Salvar rascunho</button><div id="pdcaDraftSaveFeedback" class="small" role="status" aria-atomic="true"></div><button id="sendPdcaBtn" class="btn primary" onclick="finishPDCA()" disabled>Enviar PDCA</button><div id="pdcaQueuedStatus" class="small" role="status"></div><div id="pdcaQueuedIssues"></div><div id="submitHint" class="submit-hint">Preencha todas as perguntas para liberar o envio.</div></div>
 </div>
 <div id="pdcaPresentationBox" class="card" style="margin-top:16px;border-left:4px solid #0d6666">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -4219,6 +4224,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
     </div>
   </div>
 
+  <section id="actionsDocumentPending" class="card hidden" style="padding:16px;margin:12px 0"></section>
   <div class="actions-summary">
     <div class="sum-card"><b id="sumPending">0</b><span>Pendentes</span></div>
     <div class="sum-card"><b id="sumOverdue">0</b><span>Atrasadas</span></div>
@@ -5218,7 +5224,7 @@ Diretoria"></textarea>
         <textarea id="announcementMessage" rows="6" placeholder="Escreva o comunicado..."></textarea>
       </label>
 
-      <label><div class="label">Unidades destinatárias</div><select id="announcementUnit" onchange="refreshAnnouncementSectorSelect()"><option value="todas">Matriz e filial</option><option value="matriz">SETA SC — Matriz</option><option value="filial">SETA ES — Linhares</option></select></label>
+      <label><div class="label">Unidades destinatárias</div><select id="announcementUnit" onchange="refreshAnnouncementSectorSelect()"><option value="todas">Matriz e filial</option><option value="matriz">Unidade São Bento do Sul</option><option value="filial">Unidade Linhares</option></select></label>
       <label>
         <div class="label">Público</div>
         <select id="announcementAudience" onchange="updateAnnouncementAudienceUi()">
@@ -5538,7 +5544,7 @@ Cancelada</textarea></label>
 </main>
 </div>
 </div><div id="contestModal" class="modal hidden"><div class="modal-box"><h3>Contestar R.O.</h3><div class="label">Motivo da contestação</div><textarea id="contestText" placeholder="Explique por que a R.O. deve ser revista, cancelada ou redirecionada."></textarea><div class="label" style="margin-top:10px">Setor que considera correto (opcional)</div><input id="contestSector" placeholder="Ex.: Expedição"><div class="modal-actions"><button class="btn secondary" type="button" onclick="closeContest()">Cancelar</button><button class="btn danger" type="button" onclick="submitContest()">Enviar contestação</button></div></div></div>
-<script src="assets/nucleo-runtime-config.js?v=20261126-sync-anonimo"></script>
+<script src="assets/nucleo-runtime-config.js?v=20261130-promocao"></script>
 <script src="assets/model-save-fix-v38.js?v=20261017-model-save-v42"></script>
 
 <div id="presentationModal" class="presentation-modal">
@@ -6342,11 +6348,10 @@ function renderSupplierIndicatorsWorkspace(){
 <script src="assets/modules-v2/nc/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/indicators/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/announcements/module.js?v=20261023-modular-full-test-v4-safe"></script>
-<script src="assets/team-load-local-v47.js?v=20261027-team-local-central"></script>
-<script src="assets/nucleo-app-teste-sac-submodulos-v179.js?v=20261127-gemini-aprovacao"></script>
-<script src="assets/ro-apresentacao.js?v=20261125-escopo-pessoal"></script>
-<script src="assets/acoes-manuais.js?v=20261126-sgq-todas-acoes"></script>
-<script src="assets/api-source-lock-teste-v171.js?v=20261126-login-publico"></script>
+<script src="assets/nucleo-app-producao-sistema-v227-teste-chat.js"></script>
+<script src="assets/ro-apresentacao.js?v=20261207-fila-pdca-confirmado"></script>
+<script src="assets/acoes-manuais.js?v=20261204-cliente-comercial"></script>
+<script src="assets/api-source-lock-teste-v171.js?v=20261130-promocao"></script>
 
 <script id="nucleoModuleMaintenanceGuardV1">
 (function(){
@@ -8200,7 +8205,6 @@ html[data-nucleo-theme="dark"] #cfgBackend .admin-correction-note {
 .test-email-dialog form { display:grid; gap:12px; }
 .test-email-dialog label { display:grid; gap:5px; }
 .test-email-dialog .actions { justify-content:flex-end; }
-#nucleoTestMail[hidden] { display:none !important; }
 </style>
 <style>
 #unitQualitySettings:not([open]) {
@@ -8394,9 +8398,7 @@ html[data-nucleo-accent] .sidebar #modulePersonal .side-module-body .side-item.a
   <progress aria-label="Carregando"></progress>
   <p id="nucleoOperationMessage">Aguarde a conclusão antes de sair desta página.</p>
 </dialog>
-<p id="nucleoOperationResult" role="status" hidden></p>
 <style>
-#nucleoOperationResult{position:fixed;bottom:16px;right:16px;z-index:99999;padding:10px 14px;border-radius:10px;background:#e8f5ee;color:#18553a}
 #nucleoOperationWait{width:min(410px,calc(100% - 32px));padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--card,#fff);color:inherit}
 #nucleoOperationWait::backdrop{background:#0f172a66}
 #nucleoOperationWait progress{width:100%;margin-top:12px;accent-color:#0c5792}
@@ -8406,14 +8408,6 @@ html[data-nucleo-accent] .sidebar #modulePersonal .side-module-body .side-item.a
 (function installNucleoOperationWait(){
   const dialog=document.getElementById('nucleoOperationWait');
   let pending=0;
-  let resultTimer;
-  const result=document.getElementById('nucleoOperationResult');
-  function showConfirmation(){
-    clearTimeout(resultTimer);
-    result.textContent='Alteração confirmada pela base central.';
-    result.hidden=false;
-    resultTimer=setTimeout(()=>{result.hidden=true;},4500);
-  }
   const warnBeforeLeaving=event=>{
     event.preventDefault();
     event.returnValue='';
@@ -8435,19 +8429,11 @@ html[data-nucleo-accent] .sidebar #modulePersonal .side-module-body .side-item.a
     }
   }
 
-  function wrap(name,wholeOperation=false){
+  function wrap(name){
     const original=window[name];
     if(typeof original!=='function')return;
     window[name]=function(...args){
-      if(!wholeOperation&&!pending&&!navigator.userActivation?.isActive){
-        return original.apply(this,args);
-      }
-      return track(async()=>{
-        const response=await original.apply(this,args);
-        if(name==='portalJsonp'&&pending===1&&response?.sucesso===true
-          &&/^portal_(save|delete)(?:_|$)/.test(String(args[0]?.acao||'')))showConfirmation();
-        return response;
-      });
+      return track(()=>original.apply(this,args));
     };
   }
 
@@ -8455,17 +8441,13 @@ html[data-nucleo-accent] .sidebar #modulePersonal .side-module-body .side-item.a
   [
     'saveUnifiedAction','distributeExistingActionParts','saveUnifiedActionUpdate',
     'completeUnifiedManualAction','deleteUnifiedManualAction'
-  ].forEach(name=>wrap(name,true));
+  ].forEach(wrap);
 
   document.getElementById('syncMsg')?.setAttribute('role','status');
-  wrap('syncNow',true);
-
-  // Cover other foreground requests, including requests started inside a dialog.
-  ['fetch','portalJsonp','jsonpRequest','withNucleoLoading'].forEach(name=>wrap(name));
 })();
 </script>
 <dialog id="roInvestigationDialog" style="width:min(760px,calc(100% - 24px));max-height:85dvh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:18px;background:var(--card,#fff);color:inherit">
   <form method="dialog" style="display:flex;justify-content:flex-end"><button class="btn secondary">Fechar</button></form>
   <div id="roInvestigationDialogContent"></div>
 </dialog>
-<script src="assets/ro-investigacao.js?v=20261125-v2"></script><script src="assets/ro-tipo-historico.js?v=20261126-historico-resumido"></script></body></html>
+<script src="assets/ro-investigacao.js?v=20261125-v2"></script><script src="assets/ro-tipo-historico.js?v=20261130-historico-producao"></script></body></html>
