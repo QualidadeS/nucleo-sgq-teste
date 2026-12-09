@@ -4077,7 +4077,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
     <div><b>Plano de ações</b><div class="small">Organize as ações e os prazos já informados nas respostas. Confira o plano antes de enviar.</div></div>
     <button class="btn secondary" type="button" onclick="addPdcaAction()">+ Adicionar ação</button>
   </div>
-  <button class="btn secondary" type="button" onclick="analyzePdcaWithGemini(true)">Preencher com as respostas</button>
+  <button id="pdcaPlanFillBtn" class="btn secondary" type="button" onclick="organizePdcaPlan(true)">Preencher com as respostas</button><div id="pdcaPlanStatus" class="small" role="status"></div>
   <div id="pdcaActionsList"></div>
 </div>
 <div class="completion-box">
@@ -6374,7 +6374,7 @@ function renderSupplierIndicatorsWorkspace(){
 <script src="assets/modules-v2/nc/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/indicators/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/announcements/module.js?v=20261023-modular-full-test-v4-safe"></script>
-<script src="assets/nucleo-app-producao-sistema-v227-teste-responsaveis-selecao.js"></script>
+<script src="assets/nucleo-app-producao-sistema-v227-teste-plano-automatico.js"></script>
 <script src="assets/ro-apresentacao.js?v=20261207-fila-pdca-confirmado"></script>
 <script src="assets/acoes-manuais.js?v=20261204-cliente-comercial"></script>
 <script src="assets/api-source-lock-teste-v171.js?v=20261130-promocao"></script>
