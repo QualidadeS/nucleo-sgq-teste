@@ -3298,7 +3298,12 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
 .pdca-chat-panel [data-status] { margin:0; font-size:13px }
 .pdca-chat-panel [data-status]:empty { display:none }
 .pdca-chat-panel textarea { box-sizing:border-box; width:100%; min-height:60px }
-.pdca-chat-panel [data-use][hidden] { display:none }
+.pdca-chat-panel [data-use][hidden],.pdca-chat-panel [data-confirmation][hidden] { display:none }
+.pdca-chat-actions,.pdca-chat-options { display:flex;flex-wrap:wrap;gap:6px;margin-top:7px }
+.pdca-chat-options:empty { display:none }
+.pdca-chat-options button { text-align:left;white-space:normal;max-width:100%;font-size:12px }
+.pdca-chat-actions button { font-size:12px }
+
 @media (max-width:1050px) {
   .pdca-question-layout { grid-template-columns:minmax(0,1fr) }
   .pdca-help-rail { grid-row:auto }
@@ -6369,7 +6374,7 @@ function renderSupplierIndicatorsWorkspace(){
 <script src="assets/modules-v2/nc/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/indicators/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/announcements/module.js?v=20261023-modular-full-test-v4-safe"></script>
-<script src="assets/nucleo-app-producao-sistema-v227-teste-chat-por-pergunta.js"></script>
+<script src="assets/nucleo-app-producao-sistema-v227-teste-assistente-operacional.js"></script>
 <script src="assets/ro-apresentacao.js?v=20261207-fila-pdca-confirmado"></script>
 <script src="assets/acoes-manuais.js?v=20261204-cliente-comercial"></script>
 <script src="assets/api-source-lock-teste-v171.js?v=20261130-promocao"></script>
