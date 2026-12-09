@@ -3284,13 +3284,14 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
 .pdca-sector-picker summary span{margin-left:6px;font-size:.85em}
 .pdca-sector-list{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;max-height:210px;overflow:auto;margin-top:6px}
 </style><style>
-.pdca-question-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,350px); gap:18px; align-items:start }
-.pdca-question-layout:has(#pdcaHelpRail[hidden]) { grid-template-columns:minmax(0,1fr) }
-#pdcaHelpRail { position:sticky; top:80px; min-width:0 }
-#pdcaHelpRail[hidden] { display:none }
+.pdca-question-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,360px); gap:14px; align-items:start; margin-bottom:12px }
+.pdca-question-layout:has(.pdca-help-rail[hidden]) { grid-template-columns:minmax(0,1fr) }
+.pdca-question-layout > .question { min-width:0; margin-bottom:0!important }
+.pdca-help-rail { min-width:0 }
+.pdca-help-rail[hidden] { display:none!important }
 .pdca-chat-panel { display:grid; gap:10px; padding:14px; background:#f2f7fb; border:1px solid #b7cee1; border-radius:12px }
 .pdca-chat-header { display:flex; justify-content:space-between; align-items:start; gap:10px }
-.pdca-chat-header h3 { margin:4px 0 0; font-size:15px }
+.pdca-chat-header h3 { margin:4px 0 0; font-size:15px; color:#102a43 }
 .pdca-chat-panel [data-log] { display:flex; flex-direction:column; gap:8px; max-height:min(36vh,320px); overflow:auto; padding:4px }
 .pdca-chat-message { align-self:flex-start; max-width:92%; margin:0; padding:8px 10px; border-radius:12px; background:#fff; border:1px solid #d9e2ec; white-space:pre-wrap; overflow-wrap:anywhere }
 .pdca-chat-message[data-role="user"] { align-self:flex-end; background:#dceefd; border-color:#b7cee1 }
@@ -3300,7 +3301,7 @@ dialog[open]::backdrop{background:rgba(15,23,42,.58)}
 .pdca-chat-panel [data-use][hidden] { display:none }
 @media (max-width:1050px) {
   .pdca-question-layout { grid-template-columns:minmax(0,1fr) }
-  #pdcaHelpRail { position:static; grid-row:1 }
+  .pdca-help-rail { grid-row:auto }
 }
 </style>
 </head><body>
@@ -4053,10 +4054,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
     <span id="stageCompletionBadge" class="status-badge">0/0 respondidas</span>
   </div>
   <div id="pdcaGeminiStatus" class="small" role="status">O Gemini revisa a resposta quando você sai da pergunta.</div>
-  <div class="pdca-question-layout">
-    <div id="questions"></div>
-    <div id="pdcaHelpRail" hidden></div>
-  </div>
+  <div id="questions"></div>
 </div>
 
 <div class="pdca-assist">
@@ -6371,7 +6369,7 @@ function renderSupplierIndicatorsWorkspace(){
 <script src="assets/modules-v2/nc/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/indicators/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/announcements/module.js?v=20261023-modular-full-test-v4-safe"></script>
-<script src="assets/nucleo-app-producao-sistema-v227-teste-criterios-pdca.js"></script>
+<script src="assets/nucleo-app-producao-sistema-v227-teste-chat-por-pergunta.js"></script>
 <script src="assets/ro-apresentacao.js?v=20261207-fila-pdca-confirmado"></script>
 <script src="assets/acoes-manuais.js?v=20261204-cliente-comercial"></script>
 <script src="assets/api-source-lock-teste-v171.js?v=20261130-promocao"></script>
