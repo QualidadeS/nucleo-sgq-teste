@@ -1,3 +1,59 @@
+// V260 • Diagnóstico passivo da cópia de teste
+const diag260=(()=>{
+ const now=()=>performance.now(), runs=[];
+ let active, panel;
+ function start(tipo){
+   if(active)return null;
+   active={tipo,inicio:new Date().toISOString(),t:now(),etapas:[],chamadas:[],estado:'Em curso'};
+   runs.unshift(active); runs.splice(12);return active;
+ }
+ function end(r,ok){
+   if(!r)return;
+   r.ms=Math.round(now()-r.t);r.estado=ok?'Concluída':'Incompleta';active=null;draw();
+ }
+ function step(nome){
+   const r=active,t=now();return ()=>r?.etapas.push({nome,ms:Math.round(now()-t)});
+ }
+ function call(p,promise){
+   const r=active;if(!r)return promise;
+   const t=now(),rota=['portal_load_part','portal_ro_page','portal_load','portal_public_config'].includes(p?.acao)?p.acao:'outra';
+   const item={rota,etapa:r.etapas.length+1,offset:Number(p?.offset)||0};
+   r.chamadas.push(item);
+   function done(d){
+     item.ms=Math.round(now()-t);item.ok=!!d&&d.sucesso!==false;
+     try{
+       item.bytesJSON=new Blob([JSON.stringify(d)]).size;
+       if(Array.isArray(d?.dados))item.ros=d.dados.length;
+     }catch{}
+   }
+   promise.then(done,()=>done(null));return promise;
+ }
+ const sec=ms=>(ms/1000).toFixed(2).replace('.',',')+' s';
+ function draw(){
+   if(!panel||!panel.open)return;
+   panel.querySelector('pre').textContent=runs.map((r,i)=>{
+    const sum=k=>r.chamadas.reduce((s,c)=>s+(c[k]||0),0);
+    const prev=runs.slice(i+1).find(x=>x.tipo===r.tipo&&x.estado==='Concluída');
+    return new Date(r.inicio).toLocaleTimeString()+' · '+r.tipo+' · '+r.estado+
+     '\n'+sec(r.ms??now()-r.t)+(prev&&r.ms!=null?'  |  anterior '+sec(prev.ms):'')+
+     '\n'+r.chamadas.length+' chamadas · '+sum('ros')+' ROs em listas · '+(sum('bytesJSON')/1024).toFixed(1)+' KiB JSON'+
+     '\n'+r.etapas.map(x=>sec(x.ms)+'  '+x.nome).join('\n')+
+     '\n'+r.chamadas.filter(c=>c.rota==='portal_ro_page').map(c=>'  Página '+(1+c.offset/200)+' · '+(c.ms==null?'…':sec(c.ms))+(c.ok===false?' · falha':'')).join('\n');
+   }).join('\n\n')||'Aguardando sincronização…';
+ }
+ function init(){
+   panel=document.createElement('details');
+   panel.style.cssText='position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#103345;color:white;padding:10px;border-radius:12px;font:13px system-ui;max-width:90vw;max-height:70vh;overflow:auto';
+   panel.innerHTML='<summary style="cursor:pointer">Teste V260 · Desempenho</summary><pre style="color:white;white-space:pre-wrap;font:13px/1.6 monospace"></pre><button type="button">Baixar diagnóstico JSON</button>';
+   document.body.append(panel);panel.ontoggle=draw;
+   panel.querySelector('button').onclick=()=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({versao:260,runs},null,2)],{type:'application/json'}));a.download='diagnostico-v260.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+   };
+   setInterval(()=>{if(active&&panel.open)draw()},1000);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+ return {start,end,step,call};
+})();
 let nucleoPersonalToken = null;
 let nucleoPersonalData = null;
 let nucleoPersonalRequest = 0;
@@ -921,7 +977,8 @@ function nucleoTesteLeituraPermitida(acao) {
 }
 
 let nucleoManualActionReadProof=null;
-function portalJsonp(params,timeoutMs=60000,baseOverride='',options={}){
+function portalJsonp(...args){return diag260.call(args[0],portalJsonp260.apply(this,args))}
+function portalJsonp260(params,timeoutMs=60000,baseOverride='',options={}){
   return new Promise((resolve,reject)=>{
     const base=baseOverride||portalApiBase();
     if(!base){reject(new Error('URL do Apps Script não configurada.'));return;}
@@ -1480,6 +1537,11 @@ function isCompletePortalSnapshot(snapshot){
     ['users','unitConfigs','triage','pdcaSent'].every(key=>Array.isArray(data[key]));
 }
 async function loadPortalBackend(showMessage,options,load){
+ const run=diag260.start(options.manual||showMessage?'Manual central':'Central isolada');
+ let ok=false;
+ try{return ok=await loadPortalBackend260(showMessage,options,load)}finally{diag260.end(run,ok)}
+}
+async function loadPortalBackend260(showMessage,options,load){
   const {token}=load;
   if(Date.now()<nucleoUrlFetchQuotaUntil&&!options.manual&&!options.foreground&&!showMessage){
     nucleoSetCentralSyncState('error','Cota diária do Apps Script (UrlFetch) atingida. Atualização automática pausada; tente manualmente após a renovação da cota.');
@@ -1514,6 +1576,7 @@ async function loadPortalBackend(showMessage,options,load){
 
     for(let i=0;i<parts.length;i++){
       const [part,label]=parts[i];
+      const stop260=diag260.step((i+1)+" · "+label);let complete=false;try{
       stage='Etapa '+(i+1)+' de '+parts.length+' · '+label;
       nucleoSetCentralSyncState('syncing',stage);
 
@@ -1537,7 +1600,6 @@ async function loadPortalBackend(showMessage,options,load){
       }
       if(getSession()?.authToken!==token)return false;
       if(!res||res.sucesso===false)throw new Error(res?.erro||res?.error||'A base não confirmou a etapa.');
-      let complete=false;
       let reportedPeriod;
       if(res.parte!==part||!res.dados||typeof res.dados!=='object'||Array.isArray(res.dados)){
         if(part!=='core')throw new Error('A base central retornou um formato incompatível na etapa '+part+'.');
@@ -1581,6 +1643,7 @@ async function loadPortalBackend(showMessage,options,load){
       }
       await new Promise(resolve=>setTimeout(resolve,0));
 
+      }finally{stop260()}
       // Depois de confirmar configuração, triagem e SACs, leia a planilha
       // antes dos módulos restantes, mantendo as requisições em sequência.
       if((complete||i>=2)&&!roStepStarted&&load.afterRoSetup){
@@ -12726,6 +12789,7 @@ async function nucleoRunFullSync(options={}){
   }
 
   nucleoFullSyncToken=token;
+  const run260=diag260.start(['manual','startup','login','auto'].includes(source)?source:'Completa');
   nucleoFullSyncPromise=Promise.resolve().then(async()=>{
     const status=document.getElementById('syncMsg');
 
@@ -12765,7 +12829,7 @@ async function nucleoRunFullSync(options={}){
             status.textContent='Atualizando R.O.s e SACs...';
             status.className='statusline';
           }
-          roResult=await refreshLegacyRoCacheFromApi(forceRos,centralPeriod);
+          const stopRO=diag260.step("Planilhas de ROs e SACs");try{roResult=await refreshLegacyRoCacheFromApi(forceRos,centralPeriod)}finally{stopRO()}
           if(roResult===false&&forceRos)roFailure=status?.textContent||'R.O.s e SACs não conferidos com as planilhas centrais.';
         }else{
           roResult=null;
@@ -12819,6 +12883,7 @@ async function nucleoRunFullSync(options={}){
       }
       return false;
     }finally{
+      nucleoFullSyncPromise.then(ok=>diag260.end(run260,ok),()=>diag260.end(run260,false));
       nucleoFullSyncPromise=null;
       nucleoFullSyncToken='';
       if(foreground){
