@@ -430,14 +430,17 @@ function showAdminOperationalModule(key){
   const records=(key==='documents'&&!isAdmin())
     ? allModuleRecords.filter(nucleoTestDocsOwnRequest)
     : allModuleRecords;
-  const pending=records.filter(r=>isAdminModulePending(r,key)).length;
+  const pendingDocuments=key==='documents'?nucleoDocumentPendingRecords(records):[];
+  const pending=key==='documents'?pendingDocuments.length:records.filter(r=>isAdminModulePending(r,key)).length;
   const done=records.filter(r=>['done','published'].includes(r.status)).length;
   const visibleCards=(key==='documents'?(isAdmin()?[m.cards[8],m.cards[2],m.cards[9],...m.cards.slice(4,7),m.cards[3],m.cards[7]]:m.cards.slice(0,2)):m.cards).filter(c=>nucleoWorkspaceAllowed(key,c[2]||'history'));
   list.innerHTML=`<div style="grid-column:1/-1">
     <div style="font-size:11px;letter-spacing:.18em;color:#1455ff;font-weight:700;margin-bottom:10px">${escapeHtml(key==='documents'&&isAdmin()?'GESTÃO DE DOCUMENTOS':m.eyebrow)}</div>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px">
       <div class="card" style="padding:16px"><span class="small">REGISTROS</span><div style="font-size:28px;font-weight:700;margin-top:5px">${records.length}</div></div>
-      <div class="card" style="padding:16px"><span class="small">PENDÊNCIAS</span><div style="font-size:28px;font-weight:700;margin-top:5px">${pending}</div></div>
+      ${key==='documents'
+        ? `<button type="button" id="documentPendingJump" aria-controls="documentPendingList" class="card" style="padding:16px;text-align:left;cursor:pointer"><span class="small">PENDÊNCIAS</span><div style="font-size:28px;font-weight:700;margin-top:5px">${pending}</div></button>`
+        : `<div class="card" style="padding:16px"><span class="small">PENDÊNCIAS</span><div style="font-size:28px;font-weight:700;margin-top:5px">${pending}</div></div>`}
       <div class="card" style="padding:16px"><span class="small">CONCLUÍDOS</span><div style="font-size:28px;font-weight:700;margin-top:5px">${done}</div></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:20px">
@@ -448,7 +451,9 @@ function showAdminOperationalModule(key){
         <span style="display:block;color:#1455ff;font-size:12px;margin-top:14px">Abrir operação →</span>
       </button>`).join('')}
     </div>
-    ${key==='nccapa'
+    ${key==='documents'
+      ? `<section id="documentPendingList" tabindex="-1" class="card" style="padding:20px"><h3 style="margin-top:0">${isAdmin()?'Pendências de documentos':'Minhas pendências'}</h3>${nucleoDocumentPendingList(pendingDocuments)}</section>`
+      : key==='nccapa'
       ? `<div id="ncModuleInlineOverview"></div>`
       : `<div class="card" style="padding:20px;display:flex;justify-content:space-between;gap:18px;align-items:center;flex-wrap:wrap">
           <div><b>Espaço de trabalho</b><p class="muted" style="margin:8px 0 0">Escolha uma das opções acima.</p></div>
@@ -456,6 +461,16 @@ function showAdminOperationalModule(key){
         </div>`}
   </div>`;
 
+  if(key==='documents'){
+    list.querySelector('#documentPendingJump').onclick=()=>{
+      const section=list.querySelector('#documentPendingList');
+      section.focus({preventScroll:true});
+      section.scrollIntoView({block:'nearest'});
+      const first=section.querySelector('details');
+      if(first)first.open=true;
+    };
+    nucleoRefreshDocumentActionCount();
+  }
   if(key==='documents'&&getSession()?.permissions&&!isAdmin()&&nucleoPersonFeatureCan('documents','consult')){
     const consult=document.createElement('button');
     consult.type='button';

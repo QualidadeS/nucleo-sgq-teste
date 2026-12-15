@@ -287,7 +287,7 @@ function unifiedActionDependencyDetails(a){
        const completed=unifiedManualActionStatus(child).code==='done';
        return '<div class="small" style="margin-top:4px">'+(completed?'✓ ':'○ ')+escapeHtml(unifiedSharedNames(child,'execute'))+
          ' · '+(completed?'Concluída':'Pendente')+(unifiedSharedNames(child,'aware')?'<div class="small">Para ciência: '+escapeHtml(unifiedSharedNames(child,'aware'))+'</div>':'')+
-         (unifiedSharedCanEdit(child)?' <button class="btn secondary" type="button" onclick="document.getElementById(\'actionDetailsDialog\').close();openUnifiedActionEdit(\''+escapeHtml(child.id)+'\')">Editar</button>':'')+(!completed&&unifiedManualActionCanComplete(child)?' <button class="btn secondary" type="button" data-dependency-complete="'+escapeHtml(child.id)+'">Concluir</button>':'')+'</div>';
+         (unifiedSharedCanEdit(child)?' <button class="btn secondary" type="button" onclick="document.getElementById(\'actionDetailsDialog\').close();openUnifiedActionEdit(\''+escapeHtml(child.id)+'\')">Editar</button>':'')+(!completed&&unifiedManualActionCanComplete(child)&&!unifiedActionPartDone(child)?' <button class="btn secondary" type="button" data-dependency-complete="'+escapeHtml(child.id)+'">'+unifiedActionCompleteLabel(child)+'</button>':'')+'</div>';
      }).join('');
      return '<div style="border:1px solid var(--line);padding:10px;border-radius:8px"><b>'+ (checked?'✓ ':'○ ')+escapeHtml(sector)+'</b>'+
        '<div class="small">'+escapeHtml(label)+'</div>'+
@@ -497,6 +497,7 @@ async function createUnifiedAction(){
     const sectorSequences=new Map(dependencies.sectors.map((sector,i)=>[sector,firstSequence+i+1]));
     const records=destinations.map((recipient,index)=>{
       const isDependency=index>0;
+      const initialProgress=isDependency||recipient.executorKeys.length>1?0:progress;
       const actionSequence=isDependency?sectorSequences.get(recipient.sector):firstSequence;
       return {
         id:'ACT-'+groupId.slice(7)+'-'+index,
@@ -513,11 +514,11 @@ async function createUnifiedAction(){
         dependencies:isDependency?{}:{sectors:dependencies.sectors,external:dependencies.external,sectorResponsibilities:dependencies.sectorResponsibilities},
         dependencySector:isDependency?recipient.sector:'',
         nextStep:isDependency?'':nextStep,
-        progress:isDependency?0:progress,
+        progress:initialProgress,
         remaining:isDependency?'':remaining,
         history:[{
           id:'UPD-'+groupId+'-'+index,at:now,byKey:creatorKey,byName:creatorName,
-          text:'Ação criada.',progress:isDependency?0:progress,
+          text:'Ação criada.',progress:initialProgress,
           remaining:isDependency?'':remaining,nextStep:isDependency?'':nextStep
         }],
         assigneeKey:recipient.key,assigneeName:recipient.name,
@@ -546,7 +547,7 @@ async function createUnifiedAction(){
 }
 function unifiedManualActionCanComplete(a){
   const me=unifiedCurrentUserKey();
-  return unifiedSharedExecutors(a).includes(me)||unifiedSharedCanEdit(a);
+  return unifiedSharedExecutors(a).includes(me)||(!unifiedActionTracksParts(a)&&unifiedSharedCanEdit(a));
 }
 
 function unifiedActionCanUpdate(a){
@@ -582,6 +583,7 @@ function openUnifiedActionHistory(id){
   if(updateBlock)updateBlock.style.display=canUpdate?'':'none';
 
   document.getElementById('unifiedActionUpdateText').value='';
+  document.getElementById('unifiedActionUpdateProgress').disabled=unifiedActionTracksParts(a);
   document.getElementById('unifiedActionUpdateProgress').value=String(Math.max(0,Math.min(100,Number(a.progress||0))));
   document.getElementById('unifiedActionUpdateRemaining').value=a.remaining||'';
   document.getElementById('unifiedActionUpdateNextStep').value=a.nextStep||'';
@@ -645,7 +647,7 @@ async function saveUnifiedActionUpdate(){
   if(!unifiedActionCanUpdate(a)){alert('Você não pode atualizar esta ação.');return}
 
   const text=String(document.getElementById('unifiedActionUpdateText')?.value||'').trim();
-  const progress=Math.max(0,Math.min(100,Number(document.getElementById('unifiedActionUpdateProgress')?.value||0)));
+  const progress=unifiedActionTracksParts(a)?Number(a.progress||0):Math.max(0,Math.min(100,Number(document.getElementById('unifiedActionUpdateProgress')?.value||0)));
   const remaining=String(document.getElementById('unifiedActionUpdateRemaining')?.value||'').trim();
   const nextStep=String(document.getElementById('unifiedActionUpdateNextStep')?.value||'').trim();
 
@@ -688,15 +690,40 @@ async function saveUnifiedActionUpdate(){
   refreshUserPendingActionAlert();
 }
 
+function unifiedActionTracksParts(a){
+ return unifiedSharedExecutors(a).length>1||Array.isArray(a.executorCompletions);
+}
+function unifiedActionPartDone(a){
+ return (a.executorCompletions||[]).some(part=>part.key===unifiedCurrentUserKey());
+}
+function unifiedActionCompleteLabel(a){
+ return unifiedActionTracksParts(a)?'Concluir minha parte':'Concluir';
+}
 async function completeUnifiedManualAction(id){
   const list=getUnifiedManualActions();
   const i=list.findIndex(a=>String(a.id)===String(id));
   if(i<0)return;
   if(!unifiedManualActionCanComplete(list[i])){alert('Esta ação não está atribuída a você.');return}
 
-  const evidence=prompt('Descreva brevemente o que foi feito / evidência da conclusão:',list[i].evidence||'');
+  const action=list[i],parts=unifiedActionTracksParts(action);
+  if(parts&&unifiedActionPartDone(action))return;
+  const evidence=prompt(parts?'Descreva o resultado da sua parte:':'Descreva brevemente o que foi feito / evidência da conclusão:',parts?'':action.evidence||'');
   if(evidence===null)return;
   if(!String(evidence).trim()){alert('Informe a evidência ou resultado da ação.');return}
+
+  if(parts){
+    const text=String(evidence).trim();
+    if(text.length>2000){alert('Informe até 2.000 caracteres.');return;}
+    const token=getSession()?.authToken;
+    const result=await unifiedConfirmedActionMutation({mode:'complete_part',id,evidence:text});
+    if(token!==getSession()?.authToken)return;
+    if(!result?.sucesso||!result.registro)throw Error(result?.erro||'A base não confirmou a conclusão da sua parte.');
+    unifiedCentralToken=token;
+    unifiedCentralActions=unifiedCentralActions.filter(x=>x.id!==id).concat(result.registro);
+    renderActionsDashboard();
+    refreshUserPendingActionAlert();
+    return;
+  }
 
   const now=new Date().toISOString();
   const actor=getSession()?.name||getSession()?.email||'Usuário';
@@ -874,8 +901,8 @@ function unifiedActionRowButtons(x){
   const a=x.manualAction||{};
   const buttons=[];
   buttons.push(`<button class="btn secondary" type="button" onclick="openUnifiedActionHistory('${escapeHtml(a.id)}')">Acompanhar</button>`);
-  if(x.status.code!=='done' && unifiedManualActionCanComplete(a)){
-    buttons.push(`<button class="btn primary" type="button" onclick="completeUnifiedManualAction('${escapeHtml(a.id)}')">Concluir</button>`);
+  if(x.status.code!=='done' && unifiedManualActionCanComplete(a)&&!unifiedActionPartDone(a)){
+    buttons.push(`<button class="btn primary" type="button" onclick="completeUnifiedManualAction('${escapeHtml(a.id)}')">${unifiedActionCompleteLabel(a)}</button>`);
   }
   const me=unifiedCurrentUserKey();
   if(unifiedSharedCanEdit(a))buttons.push(`<button class="btn secondary" type="button" onclick="openUnifiedActionEdit('${escapeHtml(a.id)}')">Editar ação</button>`);
@@ -885,6 +912,9 @@ function unifiedActionRowButtons(x){
   return buttons.join('')||'<span class="small">Somente acompanhamento</span>';
 }
 function renderActionsDashboard(){
+  nucleoRenderDocumentActionPending();
+  const showClient=nucleoCommercialClientVisibility();
+  const clients=nucleoCommercialRoClients(showClient);
   const items=actionDashboardItems();
   const statusFilter=document.getElementById('actionsStatusFilter')?.value||'all';
   const search=normalizeAnswer(document.getElementById('actionsSearch')?.value||'');
@@ -927,10 +957,10 @@ function renderActionsDashboard(){
   const body=document.getElementById('actionsDashboardBody');
   if(!body)return;
   body.innerHTML=filtered.length?filtered.map((x,index)=>`<tr>
-    <td><b>${escapeHtml(x.id||'—')}</b><div class="small">${escapeHtml(x.ro||'—')}</div></td>
+    <td><b>${escapeHtml(x.id||'—')}</b><div class="small">${escapeHtml(x.ro||'—')}</div>${nucleoRoClientLine(clients.get(String(x.ro||'').toUpperCase()),showClient)}</td>
     <td><div class="action-main-text action-summary-text">${escapeHtml(x.acao)}</div></td>
     <td>${escapeHtml(x.responsavel)}<div class="small">${escapeHtml(x.setor)}${x.participantRole?' · '+escapeHtml(x.participantRole):''}</div></td>
-    <td><span class="action-pill ${x.status.code}">${escapeHtml(x.status.label)}</span>${unifiedIsSgq()&&x.prazo&&!['-','—'].includes(x.prazo)?'<div class="small">Prazo: '+escapeHtml(x.prazo)+'</div>':''}</td>
+    <td><span class="action-pill ${x.status.code}">${escapeHtml(x.status.label)}</span>${x.manualAction&&unifiedActionTracksParts(x.manualAction)?'<div class="small">'+escapeHtml(String(x.progress))+'% concluído'+(unifiedActionPartDone(x.manualAction)?' · Sua parte concluída':'')+'</div>':''}${unifiedIsSgq()&&x.prazo&&!['-','—'].includes(x.prazo)?'<div class="small">Prazo: '+escapeHtml(x.prazo)+'</div>':''}</td>
     <td><button class="btn secondary" type="button" data-action-consult="${index}">Consultar</button></td>
   </tr>`).join(''):'<tr><td colspan="5" style="text-align:center;padding:24px">Nenhuma ação encontrada nesta visão.</td></tr>';
   body.querySelectorAll('[data-action-consult]').forEach(button=>{
@@ -1014,7 +1044,7 @@ function openUnifiedActionDetails(x){
     ['Origem',x.sourceLabel],['Tipo',x.type],['Responsáveis pela execução',x.responsavel],['Para ciência',x.manualAction?unifiedSharedNames(x.manualAction,'aware'):''],['Sua participação',x.participantRole],['Setor',x.setor],
     ['Urgência',unifiedActionUrgencyLabel(x.urgency)],['Status',x.status.label],
     ['Prazo',x.prazo],['Situação do prazo',x.deadline.text],['Próximo passo',x.nextStep],
-    ['Progresso',x.manualAction?x.progress+'%':''],['Falta',x.remaining],
+    ['Progresso',x.manualAction?x.progress+'%':''],['Executores que concluíram',Array.isArray(x.manualAction?.executorCompletions)?x.manualAction.executorCompletions.length+' de '+unifiedSharedExecutors(x.manualAction).length:''],['Falta',x.remaining],
     ['Data de criação',unifiedActionDateTimeLabel(x.createdAt)],
     ['Última atualização',unifiedActionDateTimeLabel(x.updatedAt)],
     ['Impacto no 5S',x.source==='pdca'?(x.impacta5S?'Impacta 5S':'Sem impacto no 5S'):''],
@@ -1190,6 +1220,7 @@ async function openUnifiedActionEdit(id){
  statusSelect.add(new Option('Concluída','done'));
  const wasDone=unifiedManualActionStatus(a).code==='done';
  statusSelect.value=wasDone?'done':'open';
+ statusSelect.disabled=unifiedActionTracksParts(a);
  statusLabel.append(statusSelect);form.append(statusLabel);
  const host=document.createElement('div');form.append(host);
  const initial=new Map([...unifiedSharedObservers(a).map(k=>[k,'aware']),...unifiedSharedExecutors(a).map(k=>[k,'execute'])]);
