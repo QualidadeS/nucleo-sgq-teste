@@ -1,4 +1,4 @@
-// V260 • Diagnóstico passivo da cópia de teste
+// V261 • Diagnóstico passivo da cópia de teste
 const diag260=(()=>{
  const now=()=>performance.now(), runs=[];
  let active, panel;
@@ -17,10 +17,12 @@ const diag260=(()=>{
  function call(p,promise){
    const r=active;if(!r)return promise;
    const t=now(),rota=['portal_load_part','portal_ro_page','portal_load','portal_public_config'].includes(p?.acao)?p.acao:'outra';
-   const item={rota,etapa:r.etapas.length+1,offset:Number(p?.offset)||0};
+   const item={rota:/^[a-z_]{2,65}$/.test(p?.acao||'')?p.acao:rota,parte:p?.acao==='portal_load_part'?p.parte:undefined,etapa:r.etapas.length+1,offset:Number(p?.offset)||0};
    r.chamadas.push(item);
    function done(d){
      item.ms=Math.round(now()-t);item.ok=!!d&&d.sucesso!==false;
+     if(Number.isFinite(d?.msServidor261))item.msServidor=d.msServidor261;
+     if(!item.ok)item.motivo=!d?'sem resposta':/permiss|acesso/i.test(d.erro||'')?'acesso':/sess/i.test(d.erro||'')?'sessão':'recusada';
      try{
        item.bytesJSON=new Blob([JSON.stringify(d)]).size;
        if(Array.isArray(d?.dados))item.ros=d.dados.length;
@@ -34,7 +36,7 @@ const diag260=(()=>{
    panel.querySelector('pre').textContent=runs.map((r,i)=>{
     const sum=k=>r.chamadas.reduce((s,c)=>s+(c[k]||0),0);
     const prev=runs.slice(i+1).find(x=>x.tipo===r.tipo&&x.estado==='Concluída');
-    return new Date(r.inicio).toLocaleTimeString()+' · '+r.tipo+' · '+r.estado+
+    return new Date(r.inicio).toLocaleTimeString()+' · '+r.tipo+' · '+r.estado+'\nOmitidas: '+(r.omitidas?.join(', ')||'—')+
      '\n'+sec(r.ms??now()-r.t)+(prev&&r.ms!=null?'  |  anterior '+sec(prev.ms):'')+
      '\n'+r.chamadas.length+' chamadas · '+sum('ros')+' ROs em listas · '+(sum('bytesJSON')/1024).toFixed(1)+' KiB JSON'+
      '\n'+r.etapas.map(x=>sec(x.ms)+'  '+x.nome).join('\n')+
@@ -44,15 +46,15 @@ const diag260=(()=>{
  function init(){
    panel=document.createElement('details');
    panel.style.cssText='position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#103345;color:white;padding:10px;border-radius:12px;font:13px system-ui;max-width:90vw;max-height:70vh;overflow:auto';
-   panel.innerHTML='<summary style="cursor:pointer">Teste V260 · Desempenho</summary><pre style="color:white;white-space:pre-wrap;font:13px/1.6 monospace"></pre><button type="button">Baixar diagnóstico JSON</button>';
+   panel.innerHTML='<summary style="cursor:pointer">Teste V261 · Desempenho</summary><pre style="color:white;white-space:pre-wrap;font:13px/1.6 monospace"></pre><button type="button">Baixar diagnóstico JSON</button>';
    document.body.append(panel);panel.ontoggle=draw;
    panel.querySelector('button').onclick=()=>{
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({versao:260,runs},null,2)],{type:'application/json'}));a.download='diagnostico-v260.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({versao:261,runs},null,2)],{type:'application/json'}));a.download='diagnostico-v261.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
    };
    setInterval(()=>{if(active&&panel.open)draw()},1000);
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
- return {start,end,step,call};
+ return {start,end,step,call,plan(p){if(active)active.omitidas=Object.keys(p.parts).filter(k=>!p.parts[k]);}};
 })();
 let nucleoPersonalToken = null;
 let nucleoPersonalData = null;
@@ -1572,11 +1574,12 @@ async function loadPortalBackend260(showMessage,options,load){
   try{
     if(foreground)await showNucleoLoading('Preparando sincronização em partes...','Carregando NÚCLEO');
     let lastUpdated='';
-    let roStepStarted=false;
+    let roStepStarted=false,plan261=null;
 
     for(let i=0;i<parts.length;i++){
       const [part,label]=parts[i];
-      const stop260=diag260.step((i+1)+" · "+label);let complete=false;try{
+      if(i>0&&plan261.parts[part]!==true)continue;
+      const stop260=diag260.step((i+1)+" · "+label);try{
       stage='Etapa '+(i+1)+' de '+parts.length+' · '+label;
       nucleoSetCentralSyncState('syncing',stage);
 
@@ -1593,6 +1596,7 @@ async function loadPortalBackend260(showMessage,options,load){
           if(!res||res.sucesso!==true)throw new Error(res?.erro||res?.error||'A base não confirmou a etapa.');
           break;
         }catch(error){
+          if(String(error.message).includes('ACESSO_261')&&getSession()?.authToken===token){logoutUser();return false;}
           if(nucleoNoteUrlFetchQuota(error)||attempt===1||!navigator.onLine||getSession()?.authToken!==token)throw error;
           if(!/HTTP (408|429|5[0-9]{2})|tempo limite|timeout|não conseguiu carregar/i.test(String(error.message||error)))throw error;
           await new Promise(resolve=>setTimeout(resolve,900));
@@ -1600,25 +1604,24 @@ async function loadPortalBackend260(showMessage,options,load){
       }
       if(getSession()?.authToken!==token)return false;
       if(!res||res.sucesso===false)throw new Error(res?.erro||res?.error||'A base não confirmou a etapa.');
-      let reportedPeriod;
-      if(res.parte!==part||!res.dados||typeof res.dados!=='object'||Array.isArray(res.dados)){
-        if(part!=='core')throw new Error('A base central retornou um formato incompatível na etapa '+part+'.');
-        reportedPeriod=res.filtroPeriodo;
-        stage='Sincronização completa da base central';
-        nucleoSetCentralSyncState('syncing',stage);
-        if(foreground)updateNucleoLoading(stage+'...','Carregando NÚCLEO');
-        if(!isCompletePortalSnapshot(res)){
-          res=await portalJsonp({acao:'portal_load'},90000,syncBase);
+      if(res.plano261?.version!==261||res.parte!==part||!res.dados||Array.isArray(res.dados)||typeof res.dados!=='object')
+        throw new Error('Verifique a implantação da API de TESTE V261.');
+      if(part==='core'){
+        plan261=res.plano261;
+        diag260.plan(plan261);
+        if(!plan261.pages){
+          ros.splice(0,ros.length);
+          for(const key of [IMPORTED_ROS_KEY,IMPORTED_ROS_INTERNA_KEY,IMPORTED_ROS_EXTERNA_KEY,IMPORTED_RAW_KEY,IMPORTED_RO_ORIGIN_REGISTRY_KEY])localStorage.removeItem(key);
+          await clearImportedRosDurable();
           if(getSession()?.authToken!==token)return false;
         }
-        if(!isCompletePortalSnapshot(res)){
-          throw new Error(res?.erro||res?.error||'A produção respondeu, mas não devolveu os cadastros e configurações pela rota completa.');
-        }
-        complete=true;
+        if(!plan261.parts.ros)localStorage.removeItem(FAVORITES_KEY);
+        if(!plan261.parts.pdca)nucleoPdcaFileLinkIndex={token,index:new Map()};
       }
+
       if(part==='core'){
         load.centralPeriod=res.dados.config?.roSyncPeriod!=null?res.dados.config:
-          reportedPeriod?.periodo?{roSyncPeriod:reportedPeriod.periodo,roSyncDateFrom:reportedPeriod.inicio}:undefined;
+          undefined;
       }
 
       applyPortalBackendSnapshot(res);
@@ -1646,15 +1649,16 @@ async function loadPortalBackend260(showMessage,options,load){
       }finally{stop260()}
       // Depois de confirmar configuração, triagem e SACs, leia a planilha
       // antes dos módulos restantes, mantendo as requisições em sequência.
-      if((complete||i>=2)&&!roStepStarted&&load.afterRoSetup){
+      if((i===2||(i===1&&!plan261.parts.sac)||(i===0&&!plan261.parts.sac&&!plan261.parts.ros))&&!roStepStarted&&load.afterRoSetup){
         if(getSession()?.authToken!==token)return false;
         roStepStarted=true;
-        await load.afterRoSetup(load.centralPeriod);
+        await load.afterRoSetup(load.centralPeriod,plan261.pages);
         if(getSession()?.authToken!==token)return false;
       }
-      if(complete)break;
+
     }
 
+    __nucleoLastAutoSyncAttempt=Date.now();
     nucleoUrlFetchQuotaUntil=0;
     nucleoSetCentralSyncState('synced','Base central confirmada. Os dados em tela estão atualizados.',lastUpdated);
     updateBackendStatus(true,'Base central conectada.');
@@ -6240,7 +6244,7 @@ function getCentralRepresentativeNotifications(){
 }
 
 function isRepresentativeSacAccess(){
-  if(isAdmin())return false;
+  if(isAdmin()||!nucleoPersonFeatureCan('sac','consult'))return false;
   return normalizeAnswer(getSession()?.sector||'').includes('comercial externo') || getMySacs().length>0;
 }
 function refreshRepresentativeSacMenu(){
@@ -6248,7 +6252,7 @@ function refreshRepresentativeSacMenu(){
   const allowed=isRepresentativeSacAccess(), item=document.getElementById('navMySacs'), mod=document.getElementById('moduleSac');
   if(item){item.style.display=(!admin&&allowed)?'':'none';item.classList.toggle('hidden',admin||!allowed)}
   if(mod){
-    const showModule=admin||allowed||!!(getSession()?.permissions&&nucleoPersonFeatureCan('sac','consult'));
+    const showModule=nucleoPersonCan('sac');
     mod.style.display=showModule?'':'none';
     mod.classList.toggle('hidden',!showModule);
   }
@@ -12822,9 +12826,9 @@ async function nucleoRunFullSync(options={}){
 
       let roResult;
       let roFailure='';
-      async function readOfficialRos(centralPeriod){
+      async function readOfficialRos(centralPeriod,allowed261=true){
         if(roResult!==undefined||getSession()?.authToken!==token)return;
-        if(!getSession()?.permissions||nucleoPersonCan('ros')){
+        if(allowed261&&nucleoPersonCan('ros')){
           if(status){
             status.textContent='Atualizando R.O.s e SACs...';
             status.className='statusline';
@@ -18665,7 +18669,7 @@ function nucleoPersonPermissions(user){
  const elevated=['admin','quality'].includes(user.role),modules={};
  const documentAccess=['comercial interno','comercial externo','diretoria','sgq'].includes(normalizeAnswer(user.sector||''));
  Object.keys(NUCLEO_PERSON_MODULES).forEach(key=>{
-  modules[key]={view:elevated||['ros','pdca','sac'].includes(key)||(key==='documents'&&documentAccess),manage:elevated};
+  modules[key]={view:elevated||['ros','pdca'].includes(key)||(key==='documents'&&documentAccess),manage:elevated};
  });
  return {version:1,modules,registerRo:user.role!=='admin',registerExternal:user.role==='quality'||['comercial interno','comercial externo','diretoria','processos','sgq'].includes(normalizeAnswer(user.sector||'')),sgq:user.role==='admin'};
 }
