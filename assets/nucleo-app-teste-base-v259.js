@@ -1,4 +1,4 @@
-// V261 • Diagnóstico passivo da cópia de teste
+// V262 • Diagnóstico passivo da cópia de teste
 const diag260=(()=>{
  const now=()=>performance.now(), runs=[];
  let active, panel;
@@ -21,6 +21,7 @@ const diag260=(()=>{
    r.chamadas.push(item);
    function done(d){
      item.ms=Math.round(now()-t);item.ok=!!d&&d.sucesso!==false;
+     if(d?.escopo262)item.escopo=d.escopo262;
      if(Number.isFinite(d?.msServidor261))item.msServidor=d.msServidor261;
      if(!item.ok)item.motivo=!d?'sem resposta':/permiss|acesso/i.test(d.erro||'')?'acesso':/sess/i.test(d.erro||'')?'sessão':'recusada';
      try{
@@ -46,10 +47,10 @@ const diag260=(()=>{
  function init(){
    panel=document.createElement('details');
    panel.style.cssText='position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#103345;color:white;padding:10px;border-radius:12px;font:13px system-ui;max-width:90vw;max-height:70vh;overflow:auto';
-   panel.innerHTML='<summary style="cursor:pointer">Teste V261 · Desempenho</summary><pre style="color:white;white-space:pre-wrap;font:13px/1.6 monospace"></pre><button type="button">Baixar diagnóstico JSON</button>';
+   panel.innerHTML='<summary style="cursor:pointer">Teste V262 · Desempenho</summary><pre style="color:white;white-space:pre-wrap;font:13px/1.6 monospace"></pre><button type="button">Baixar diagnóstico JSON</button>';
    document.body.append(panel);panel.ontoggle=draw;
    panel.querySelector('button').onclick=()=>{
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({versao:261,runs},null,2)],{type:'application/json'}));a.download='diagnostico-v261.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({versao:262,runs},null,2)],{type:'application/json'}));a.download='diagnostico-v262.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
    };
    setInterval(()=>{if(active&&panel.open)draw()},1000);
  }
@@ -979,7 +980,20 @@ function nucleoTesteLeituraPermitida(acao) {
 }
 
 let nucleoManualActionReadProof=null;
-function portalJsonp(...args){return diag260.call(args[0],portalJsonp260.apply(this,args))}
+const public262=new Map();
+function portalJsonp(...args){
+ const request=()=>diag260.call(args[0],portalJsonp260.apply(this,args));
+ if(args[0]?.acao!=='portal_public_config'||Object.keys(args[0]).length!==1)return request();
+ const base=String(args[2]||portalApiBase()).replace(/\/+$/,'');
+ const key=base+'|'+(getSession()?.authToken||'');
+ const old=public262.get(key);
+ if(old&&Date.now()<old.until)return old.promise;
+ const entry={until:Infinity,promise:request()};
+ public262.set(key,entry);
+ const release=()=>{if(public262.get(key)===entry)public262.delete(key)};
+ entry.promise.then(r=>{if(!r?.sucesso)return release();entry.until=Date.now()+90000;setTimeout(release,90000)},release);
+ return entry.promise;
+}
 function portalJsonp260(params,timeoutMs=60000,baseOverride='',options={}){
   return new Promise((resolve,reject)=>{
     const base=baseOverride||portalApiBase();
@@ -1604,12 +1618,14 @@ async function loadPortalBackend260(showMessage,options,load){
       }
       if(getSession()?.authToken!==token)return false;
       if(!res||res.sucesso===false)throw new Error(res?.erro||res?.error||'A base não confirmou a etapa.');
-      if(res.plano261?.version!==261||res.parte!==part||!res.dados||Array.isArray(res.dados)||typeof res.dados!=='object')
-        throw new Error('Verifique a implantação da API de TESTE V261.');
+      if(res.revisaoTeste!==262||res.plano261?.version!==261||res.parte!==part||!res.dados||Array.isArray(res.dados)||typeof res.dados!=='object')
+        throw new Error('Verifique a implantação da API de TESTE V262.');
       if(part==='core'){
         plan261=res.plano261;
         diag260.plan(plan261);
-        if(!plan261.pages){
+        if(!plan261.pages||listaSessao262?.token!==token){
+          listaSessao262=null;
+          selected=null;
           ros.splice(0,ros.length);
           for(const key of [IMPORTED_ROS_KEY,IMPORTED_ROS_INTERNA_KEY,IMPORTED_ROS_EXTERNA_KEY,IMPORTED_RAW_KEY,IMPORTED_RO_ORIGIN_REGISTRY_KEY])localStorage.removeItem(key);
           await clearImportedRosDurable();
@@ -4027,6 +4043,7 @@ function openRoRegistrationForm(){
 }
 
 function logoutUser(){
+  listaSessao262=null;public262.clear();
   // Logout robusto: apaga todas as formas de sessão e recarrega o app.
   // O reload evita depender de elementos antigos como #appShell.
   loginAttemptNonce++;
@@ -12139,33 +12156,13 @@ function notifyNewImportedRos(previousNumbers,newRecords){
 }
 
 
+// V262: não restaurar ROs de outra conta ou de um escopo anterior.
+var listaSessao262;
 function readImportedRosByOrigin(){
-  const read=key=>{
-    try{
-      const arr=JSON.parse(localStorage.getItem(key)||'[]');
-      return Array.isArray(arr)?arr:[];
-    }catch(e){return []}
-  };
-
-  let internas=read(IMPORTED_ROS_INTERNA_KEY);
-  let externas=read(IMPORTED_ROS_EXTERNA_KEY);
-
-  // Migração da chave antiga combinada.
-  if(!internas.length && !externas.length){
-    const legacy=read(IMPORTED_ROS_KEY);
-    internas=legacy.filter(r=>String(r?.origemBase||r?.raw?.__origemBase||'')==='Interna');
-    externas=legacy.filter(r=>String(r?.origemBase||r?.raw?.__origemBase||'')==='Externa');
-
-    if(internas.length)safeStorageSet(IMPORTED_ROS_INTERNA_KEY,JSON.stringify(internas));
-    if(externas.length)safeStorageSet(IMPORTED_ROS_EXTERNA_KEY,JSON.stringify(externas));
-    try{localStorage.removeItem(IMPORTED_ROS_KEY)}catch(e){}
-  }
-
-  return {internas,externas};
+ const token=getSession()?.authToken;
+ if(!token||listaSessao262?.token!==token)return {internas:[],externas:[]};
+ return {internas:listaSessao262.internas.slice(),externas:listaSessao262.externas.slice()};
 }
-
-
-
 let nucleoLoadingDepth=0;
 let nucleoLoadingHideTimer=null;
 
@@ -12428,48 +12425,10 @@ function compactRoForStorage(r){
 }
 
 function saveImportedRosByOrigin(internas,externas){
-  const inList=Array.isArray(internas)?internas:[];
-  const exList=Array.isArray(externas)?externas:[];
-
-  // Fonte persistente principal: IndexedDB. É adequado para milhares de R.O.s
-  // e não sofre o limite pequeno do localStorage.
-  saveImportedRosDurable(inList,exList).catch(e=>{
-    console.warn('NÚCLEO: falha ao salvar R.O.s no IndexedDB.',e);
-  });
-
-  // Remove a antiga cópia completa que consumia a quota do localStorage.
-  try{localStorage.removeItem(IMPORTED_ROS_KEY)}catch(e){}
-  try{localStorage.removeItem(IMPORTED_ROS_INTERNA_KEY)}catch(e){}
-  try{localStorage.removeItem(IMPORTED_ROS_EXTERNA_KEY)}catch(e){}
-
-  // Mantém apenas um snapshot mínimo no localStorage para compatibilidade.
-  // Nunca guarda o raw completo aqui.
-  const tiny=r=>({
-    numero:r?.numero||'',
-    numeroOriginal:r?.numeroOriginal||r?.numeroPlanilha||'',
-    numeroPlanilha:r?.numeroPlanilha||r?.numeroOriginal||'',
-    origemBase:r?.origemBase||r?.raw?.__origemBase||'',
-    ehSac:r?.ehSac===true,
-    data:r?.data||'',
-    unidade:r?.unidade||'',
-    cliente:r?.cliente||'',
-    tipoRO:r?.tipoRO||'',
-    assunto:r?.assunto||'',
-    descricao:r?.descricao||'',
-    setorIdentificado:r?.setorIdentificado||'',
-    setorResponsavelPlanilha:r?.setorResponsavelPlanilha||'',
-    pessoaResponsavel:r?.pessoaResponsavel||'',
-    status:r?.status||'',
-    statusOperacional:r?.statusOperacional||r?.raw?.__statusOperacional||''
-  });
-
-  // Salva apenas se couber; a persistência real já está no IndexedDB.
-  safeStorageSet(IMPORTED_ROS_INTERNA_KEY,JSON.stringify(inList.map(tiny)));
-  safeStorageSet(IMPORTED_ROS_EXTERNA_KEY,JSON.stringify(exList.map(tiny)));
-  return true;
+ const token=getSession()?.authToken;
+ listaSessao262=token?{token,internas:internas.slice(),externas:externas.slice()}:null;
+ return true;
 }
-
-
 function roOriginMemorySummary(){
   const split=readImportedRosByOrigin();
   const registry=getRoOriginRegistry();
@@ -12660,24 +12619,7 @@ function restoreImportedRos(){
 
 
 
-async function bootstrapRoData(){
-  // Primeiro tenta o cache grande e persistente.
-  const restoredDurable=await restoreImportedRosDurable();
-  if(restoredDurable){
-    console.info('NÚCLEO: R.O.s restauradas do IndexedDB:',restoredDurable);
-    return restoredDurable;
-  }
-
-  // Migração: tenta o cache antigo do localStorage uma única vez.
-  const restoredLegacy=restoreImportedRos();
-  if(restoredLegacy){
-    const split=readImportedRosByOrigin();
-    saveImportedRosDurable(split.internas,split.externas).catch(()=>{});
-    console.info('NÚCLEO: cache antigo migrado para IndexedDB:',restoredLegacy);
-  }
-  return restoredLegacy;
-}
-
+async function bootstrapRoData(){return 0;}
 let nucleoRoCentralRefreshPromise=null;
 function assertOfficialRoPeriod(data,period){
   if(!period.periodo)return;
@@ -12732,20 +12674,17 @@ async function loadOfficialRosPaged(settings,onProgress){
     // Se nem a primeira página respondeu, usa a rota completa que continua
     // disponível no mesmo doGet. Isso mantém compatibilidade com implantações
     // que ainda não responderam corretamente ao portal_ro_page.
-    if(!page && offset===0)return loadOfficialRosFullFallback(s,onProgress,lastError);
     if(!page)throw new Error('A página '+(Math.floor(offset/pageSize)+1)+' falhou após 2 tentativas: '+(lastError?.message||lastError||'sem resposta'));
     if(page?.sucesso===false){
-      if(offset===0)return loadOfficialRosFullFallback(s,onProgress,page.erro||'portal_ro_page recusado');
       throw new Error(page.erro||'A planilha recusou a leitura.');
     }
+    if(!['unidade','vinculos'].includes(page?.escopo262))throw new Error('A API não confirmou o escopo V262.');
     if(!page?.paginado||!Array.isArray(page.dados)){
-      if(offset===0)return loadOfficialRosFullFallback(s,onProgress,'resposta paginada incompatível');
       throw new Error('A leitura por páginas deixou de responder no meio da sincronização.');
     }
     assertOfficialRoPeriod(page,period);
     const expected=Number(page.quantidade);
     if(!Number.isSafeInteger(expected)||expected<0||Number(page.offset)!==offset){
-      if(offset===0)return loadOfficialRosFullFallback(s,onProgress,'primeira página inválida');
       throw new Error('A planilha devolveu uma página inválida.');
     }
     if(total===null){total=expected;internas=Number(page.quantidadeInterna);externas=Number(page.quantidadeExterna);meta=page}
@@ -12793,6 +12732,7 @@ async function nucleoRunFullSync(options={}){
   }
 
   nucleoFullSyncToken=token;
+  for(const [key,item] of public262)if(item.until!==Infinity)public262.delete(key);
   const run260=diag260.start(['manual','startup','login','auto'].includes(source)?source:'Completa');
   nucleoFullSyncPromise=Promise.resolve().then(async()=>{
     const status=document.getElementById('syncMsg');
@@ -16234,6 +16174,7 @@ function resolveRoClaimant(ro){
   return matches.length===1?matches[0]:null;
 }
 function wasRoSubmittedByCurrentUser(ro){
+  if(typeof ro?.raw?.__minha262==='boolean')return ro.raw.__minha262;
   if(!ro)return false;
   const user=resolveRoClaimant(ro),session=getSession()||{};if(!user)return false;
   if(session.personId&&user.personId)return session.personId===user.personId;
@@ -19882,6 +19823,7 @@ function nucleoSistemaAtualizarMenu() {
 }
 
 async function nucleoSistemaEnviar(action, fields = {}) {
+  if (['portal_sistema_access','portal_sistema_error'].includes(action))return; // API de teste recusa gravação de telemetria.
   if (!nucleoTesteLeituraPermitida(action,fields)) return;
   const token = getSession()?.authToken;
   if (!token || token === nucleoSistemaSessaoDesativada) return;
