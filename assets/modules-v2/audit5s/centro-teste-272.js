@@ -1,0 +1,758 @@
+// Centro 5S de teste. Somente leituras remotas.
+let nucleo5sCurrentUnit='', access5=null, stamp5=0, owner5='';
+const by5=id=>document.getElementById(id);
+const unit5=()=>nucleoPersonUnits(getSession()).filter(u=>['matriz','filial'].includes(u));
+const nucleo5sUnitLabel=u=>u==='filial'?'Filial':'Matriz';
+const month5=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'}).slice(0,7);
+function valid5(){return !!owner5&&owner5===getSession()?.authToken&&unit5().includes(nucleo5sCurrentUnit)}
+async function nucleo5sBackend(acao,params={}){
+ if(!valid5())throw Error('Reabra o Centro 5S.');
+ const seq=stamp5,unit=nucleo5sCurrentUnit;
+ const data=await portalJsonp({...params,acao,unit},90000);
+ if(seq!==stamp5||!valid5()||data?.unit!==unit||!data?.sucesso)throw Error(data?.erro||'A consulta não foi confirmada para esta unidade.');
+ return data;
+}
+function nucleo5sSectorOptions(schedule=false){
+ return unique268(access5.resultSectors.concat(schedule?access5.auditSectors:[])).map(x=>'<option>'+escapeHtml(x)+'</option>').join('');
+}
+function showAudit5S(){
+ const s=getSession();if(!s?.authToken)return;
+ view('audit5sView');setNav('audit5s');
+ const units=unit5();
+ return nucleoOpen5SUnit(units.includes(explicitPortalUnit(s.unit))?explicitPortalUnit(s.unit):units[0]);
+}
+async function nucleoOpen5SUnit(unit){
+ const host=by5('audit5sPanel'),cards=by5('audit5sHubCards'),seq=++stamp5;
+ cards.style.display='none';access5=null;owner5=getSession()?.authToken;
+ nucleo5sCurrentUnit=unit;
+ if(!valid5()){host.textContent='Unidade sem acesso.';return}
+ for(const u of ['matriz','filial']){
+  const btn=by5(u==='matriz'?'audit5sMatrizBtn':'audit5sFilialBtn');
+  btn.hidden=!unit5().includes(u);btn.className=u===unit?'btn primary':'btn secondary';
+ }
+ host.textContent='Conferindo escala e permissões…';
+ try{
+  const a=await nucleo5sBackend('nucleo_5s_access',{month:month5()});
+  if(seq!==stamp5)return;
+  access5=a;
+  if(!a.canAudit&&!a.canSeeAllResults&&!a.resultSectors.length){host.textContent='Nenhum setor ou escala disponível nesta unidade.';return}
+  cards.style.display='grid';
+  for(const b of cards.querySelectorAll('button')){
+   const kind=b.getAttribute('onclick').split("'")[1];
+   b.style.display=(kind==='audit'?!a.canAudit:kind!=='tutorial'&&!(kind==='schedule'&&a.canAudit)&&!a.canSeeAllResults&&!a.resultSectors.length)?'none':'';
+  }
+  nucleo5sShowPanel('home');
+ }catch(e){if(seq===stamp5)host.textContent='Falha ao abrir o Centro 5S. '+e.message}
+}
+function nucleo5sShowPanel(kind){
+ if(!access5||!valid5())return showAudit5S();
+ ++stamp5;
+ const h=by5('audit5sPanel'),a=access5;
+ h.replaceChildren();
+ if(kind==='home'){
+  h.textContent='Escala de '+a.month+' · '+(a.canAudit?a.auditSectors.join(', '):'Sem auditoria atribuída')+'. Resultados disponíveis para '+(a.canSeeAllResults?'toda a unidade':a.resultSectors.join(', ')||'nenhum setor')+'.';
+ }else if(kind==='tutorial'){
+  h.innerHTML='<h3>Como testar a auditoria</h3><p>Escolha o setor da escala deste mês. Avalie cada item de 0 a 3 e anote o que observou. Na entrevista, registre a pergunta e a resposta sem dados pessoais.</p><p>O rascunho fica neste navegador. A simulação não altera o resultado do ciclo, não cria ações oficiais e não envia notificações.</p>';
+ }else if(kind==='audit'){
+  if(a.canAudit&&a.month===month5())check5(h,a);else h.textContent='Confira a escala do mês atual.';
+ }else if(a.canSeeAllResults||a.resultSectors.length||(kind==='schedule'&&a.canAudit)){
+  const render={schedule:nucleo5sRenderSchedule,actions:nucleo5sRenderActions,history:nucleo5sRenderHistory,cycle:nucleo5sRenderCycle}[kind];
+  if(render)render(h);
+ }
+}
+function check5(h,a){
+ const u=getSession(),seq=stamp5;
+ h.innerHTML='<h3>Simulação local · '+nucleo5sUnitLabel(a.unit)+'</h3><p>Sem envio. Use dados fictícios. As respostas ficam neste navegador.</p><label>Setor da escala <select></select></label><form style="margin-top:14px"></form>';
+ const sel=h.querySelector('select'),form=h.querySelector('form');
+ a.auditSectors.forEach(s=>sel.add(new Option(label268(s),s)));
+ function draw(){
+  const sector=sel.value;
+  if(!valid5()||!a.auditSectors.includes(sector)||seq!==stamp5)return;
+  const key='teste-5s-v1:'+JSON.stringify([u.personId||u.email||u.name,u.sector,a.unit,a.month,sector]);
+  const groups=questions5[a.unit],labels=['Ruim','Regular','Bom','Excelente'];
+  form.innerHTML=groups.map(g=>'<fieldset style="border:1px solid #ccd9e4;border-radius:12px;margin:12px 0;padding:14px"><legend><strong>'+escapeHtml(g.nome)+'</strong></legend>'+g.itens.map(it=>{
+   const code=it.cod;
+   return '<div style="padding:12px 0"><b>'+escapeHtml(it.label)+'</b><p class="small">'+escapeHtml(it.lembrete||'')+'</p>'+(code==='5.5'?'<p>Indicador automático de R.O.s indisponível na simulação.</p>':
+   '<select aria-label="Nota '+code+'" name="nota'+code+'"><option value="">Escolha a nota</option>'+labels.map((l,i)=>'<option value="'+i+'">'+i+' · '+l+'</option>').join('')+'</select><textarea name="obs'+code+'" aria-label="Observação '+code+'" placeholder="'+(code==='5.2'?'Pergunta e resposta':'Observação e ação sugerida')+'"></textarea>')+'</div>';
+  }).join('')+'</fieldset>').join('')+'<button type="submit" class="btn primary">Salvar rascunho local</button> <output role="status"></output>';
+  const out=form.querySelector('output');
+  try{const saved=JSON.parse(localStorage.getItem(key)||'{}');for(const el of form.elements)if(el.name)el.value=saved[el.name]??''}
+  catch(e){out.textContent='Não foi possível recuperar o rascunho.';return}
+  function save(e){
+   e.preventDefault();
+   if(!valid5()||seq!==stamp5||a.month!==month5())return;
+   try{const data=Object.fromEntries(new FormData(form));localStorage.setItem(key,JSON.stringify(data));out.textContent='Salvo neste navegador às '+new Date().toLocaleTimeString('pt-BR')+'.'}
+   catch(e){out.textContent='Falha ao salvar. Mantenha a tela aberta.'}
+  }
+  form.oninput=save;form.onsubmit=save;
+ }
+ sel.onchange=draw;draw();
+}
+
+const questions5={matriz:[
+                { id: 'utilizacao', nome: '1. SEIRI - SENSO DE UTILIZAÇÃO', itens: [
+                    { cod: '1.1', label: '1.1. Existem objetos ou materiais desnecessários no setor?', lembrete: 'Ferramentas, peças, materiais de expediente, objetos pessoais...' },
+                    { cod: '1.2', label: '1.2. Os avisos e informações expostos estão atualizados?', lembrete: 'Quadros, placas, ordens de produção, procedimentos...' },
+                    { cod: '1.3', label: '1.3. Existe desperdício de água, energia etc?', lembrete: 'Vazamentos, lâmpadas acesas sem necessidade, torneiras...' }
+                ]},
+                { id: 'ordenacao', nome: '2. SEITON - SENSO DE ORDENAÇÃO', itens: [
+                    { cod: '2.1', label: '2.1. Existem Identificações e Sinalizações adequada no setor?', lembrete: 'Áreas de circulação, extintores, painéis, máquinas...' },
+                    { cod: '2.2', label: '2.2. Os corredores e áreas de circulação estão desobstruídos?', lembrete: 'Livre acesso a extintores, painéis e rotas de fuga...' },
+                    { cod: '2.3', label: '2.3. Estão Definidos e são Adequados os locais para a guarda de recursos?', lembrete: 'Armários, bancadas, prateleiras, quadro sombra...' },
+                    { cod: '2.4', label: '2.4. Os objetos e ferramentas estão localizados em local apropriado?', lembrete: 'Pastas, ferramentas, EPIs, material de limpeza...' }
+                ]},
+                { id: 'limpeza', nome: '3. SEISO - SENSO DE LIMPEZA', itens: [
+                    { cod: '3.1', label: '3.1. Qual o nível de limpeza no local de trabalho?', lembrete: 'Sujeira do processo, bancadas, frestas, sob equipamentos...' },
+                    { cod: '3.2', label: '3.2. Qual o estado de conservação das Máquinas, instalações e Recursos?', lembrete: 'Vazamentos de óleo, paredes sujas, vidros, cortinas...' }
+                ]},
+                { id: 'padronizacao', nome: '4. SEIKETSU - SENSO DE PADRONIZAÇÃO', itens: [
+                    { cod: '4.1', label: '4.1. Qual o nível de organização e asseio dos funcionários?', lembrete: 'Uniforme, crachá, EPIs, cabelos presos, barba...' },
+                    { cod: '4.2', label: '4.2. As condições de Higiene e Segurança são mantidas?', lembrete: 'Banheiros, bebedouros, refeitório e áreas comuns...' }
+                ]},
+                { id: 'auto', nome: '5. SHITSUKE - SENSO DE AUTO DISCIPLINA', itens: [
+                    { cod: '5.1', label: '5.1. O lixo é descartado de forma correta?', lembrete: 'Lixeiros conforme identificação (orgânico, reciclável)...' },
+                    {cod:'5.2',label:'5.2. Conhecimento sobre Qualidade e Valores (Entrevista)',lembrete:'Quem é responsável pela qualidade? Como você participa? Quais são os valores da SETA? Explique um indicador.'},
+ { cod: '5.3', label: '5.3. Informações e indicadores atualizados?', lembrete: 'Quadros de metas, OTIF, qualidade, auditoria 5S...' },
+                    { cod: '5.4', label: '5.4. Tratativa de problemas anteriores?', lembrete: 'Ações do plano anterior executadas ou em andamento...' },
+                    { cod: '5.5', label: '5.5. As ROs do setor são apresentadas dentro do prazo?', lembrete: 'Verificação automática das ROs que estavam em atraso na data da auditoria.' }
+                ]}
+            ],filial:[
+                { id: 'utilizacao', nome: '1. SEIRI - SENSO DE UTILIZAÇÃO', itens: [
+                    { cod: '1.1', label: '1.1. Existem objetos ou materiais desnecessários no setor?', lembrete: 'Ferramentas, peças, materiais de expediente, objetos pessoais...' },
+                    { cod: '1.2', label: '1.2. Os avisos e informações expostos estão atualizados?', lembrete: 'Quadros, placas, ordens de produção, procedimentos...' },
+                    { cod: '1.3', label: '1.3. Existe desperdício de água, energia etc?', lembrete: 'Vazamentos, lâmpadas acesas sem necessidade, torneiras...' }
+                ]},
+                { id: 'ordenacao', nome: '2. SEITON - SENSO DE ORDENAÇÃO', itens: [
+                    { cod: '2.1', label: '2.1. Existem Identificações e Sinalizações adequada no setor?', lembrete: 'Áreas de circulação, extintores, painéis, máquinas...' },
+                    { cod: '2.2', label: '2.2. Os corredores e áreas de circulação estão desobstruídos?', lembrete: 'Livre acesso a extintores, painéis e rotas de fuga...' },
+                    { cod: '2.3', label: '2.3. Estão Definidos e são Adequados os locais para a guarda de recursos?', lembrete: 'Armários, bancadas, prateleiras, quadro sombra...' },
+                    { cod: '2.4', label: '2.4. Os objetos e ferramentas estão localizados em local apropriado?', lembrete: 'Pastas, ferramentas, EPIs, material de limpeza...' }
+                ]},
+                { id: 'limpeza', nome: '3. SEISO - SENSO DE LIMPEZA', itens: [
+                    { cod: '3.1', label: '3.1. Qual o nível de limpeza no local de trabalho?', lembrete: 'Sujeira do processo, bancadas, frestas, sob equipamentos...' },
+                    { cod: '3.2', label: '3.2. Qual o estado de conservação das Máquinas, instalações e Recursos?', lembrete: 'Vazamentos de óleo, paredes sujas, vidros, cortinas...' }
+                ]},
+                { id: 'padronizacao', nome: '4. SEIKETSU - SENSO DE PADRONIZAÇÃO', itens: [
+                    { cod: '4.1', label: '4.1. Qual o nível de organização e asseio dos funcionários?', lembrete: 'Uniforme, crachá, EPIs, cabelos presos, barba...' },
+                    { cod: '4.2', label: '4.2. As condições de Higiene e Segurança são mantidas?', lembrete: 'Banheiros, bebedouros, refeitório e áreas comuns...' }
+                ]},
+                { id: 'auto', nome: '5. SHITSUKE - SENSO DE AUTO DISCIPLINA', itens: [
+                    { cod: '5.1', label: '5.1. O lixo é descartado de forma correta?', lembrete: 'Lixeiros conforme identificação (orgânico, reciclável)...' },
+                    {cod:'5.2',label:'5.2. Conhecimento sobre Qualidade e Valores (Entrevista)',lembrete:'Quem é responsável pela qualidade? Como você participa? Quais são os valores da SETA? Explique um indicador.'},
+ { cod: '5.3', label: '5.3. Informações e indicadores atualizados?', lembrete: 'Quadros de metas, OTIF, qualidade, auditoria 5S...' },
+                    { cod: '5.4', label: '5.4. Tratativa de problemas anteriores?', lembrete: 'Ações do plano anterior executadas ou em andamento...' }
+                ]}
+            ]};
+function nucleo5sRenderSchedule(host){
+ host.innerHTML=`<div class="card" style="padding:18px">
+ <div style="display:flex;justify-content:space-between;gap:12px"><h3>Cronograma · ${nucleo5sUnitLabel(nucleo5sCurrentUnit)}</h3><button type="button" class="btn secondary" onclick="nucleo5sShowPanel('home')">Voltar</button></div>
+ <div class="toolbar"><label>Mês <input type="month" id="month266" value="${month5()}"></label>
+ <label>Setor <select id="filter266"><option value="">Todos os autorizados</option>${nucleo5sSectorOptions(true)}</select></label>
+ <button type="button" class="btn primary" id="load266">Consultar</button></div>
+ <div id="schedule266" style="margin-top:18px" aria-live="polite"></div></div>`;
+ by5('load266').onclick=()=>nucleo5sLoadSchedule();
+ by5('month266').onchange=by5('filter266').onchange=()=>nucleo5sLoadSchedule();
+ return nucleo5sLoadSchedule();
+}
+async function nucleo5sLoadSchedule(message=''){
+ const box=by5('schedule266'),month=by5('month266').value,sector=by5('filter266').value,unit=nucleo5sCurrentUnit;
+ const ticket=++stamp5;
+ if(!month){box.textContent='Escolha o mês.';return}
+ box.textContent='Consultando escala…';
+ try{
+ const data=await nucleo5sBackend('nucleo_5s_schedule',{month,sector});
+ if(ticket!==stamp5)return;
+ if(month===month5()&&data.access)access5=data.access;
+ const ed=data.editor,rows=ed?ed.rows:data.rows,esc=v=>escapeHtml(String(v||''));
+ if(!Array.isArray(rows))throw Error('Resposta sem escala.');
+ box.innerHTML=`<div class="small">${message?esc(message)+' · ':''}${rows.length} setor(es) · ${esc(month.split('-').reverse().join('/'))}</div>
+ ${ed?`<div class="toolbar" style="margin:12px 0"><button type="button" class="btn primary" id="planBtn267">Regras e planejamento</button><button type="button" class="btn secondary" id="add266">+ Escalar setor</button><span class="small">${ed.revision?'Versão '+ed.revision+' · '+esc(ed.by)+' · '+new Date(ed.at).toLocaleString('pt-BR'):month.startsWith('2026-')?'Escala original de 2026':'Novo mês'}</span></div><div id="edit266"></div>`:''}
+ ${rows.length?`<div style="overflow:auto"><table><thead><tr><th>Setor</th><th>Data prevista</th><th>Auditor 1</th><th>Auditor 2</th>${ed?'<th>Escala</th>':''}</tr></thead><tbody>
+ ${rows.map((r,i)=>`<tr><td>${esc(r.sector)}</td><td>${r.date?esc(r.date.split('-').reverse().join('/')):'A definir'}</td><td>${esc(r.auditor1)||'A definir'}</td><td>${esc(r.auditor2)||'—'}</td>${ed?'<td><button type="button" class="btn secondary" data-change="'+i+'">Editar</button></td>':''}</tr>`).join('')}</tbody></table></div>`:'<p>Nenhuma escala para este filtro.</p>'}`;
+ if(!ed)return;
+ const filter=by5('filter266');
+ for(const s of unique268(ed.options))if(!Array.from(filter.options).some(o=>same268(o.value,s)))filter.add(new Option(label268(s),s));
+ by5('planBtn267').onclick=()=>planner267(ed,month,unit);
+ if(ed.governed){
+  by5('add266').style.display='none';
+  box.querySelectorAll('[data-change]').forEach(b=>{b.textContent='Planejar';b.onclick=()=>planner267(ed,month,unit)});
+  return;
+ }
+ by5('add266').onclick=()=>edit();
+ box.querySelectorAll('[data-change]').forEach(b=>b.onclick=()=>edit(rows[Number(b.dataset.change)]));
+ function edit(old){
+ const panel=by5('edit266');
+ panel.innerHTML=`<div style="padding:14px;border-radius:12px;background:#f1f6fc;color:#163552;margin:10px 0"><h4>${old?'Editar escala':'Escalar setor'} · ${esc(month)}</h4>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px">
+ <label>Setor<input id="sector266" maxlength="100" list="sectors266" ${old?'readonly':''}></label>
+ <datalist id="sectors266"></datalist>
+ <label>Data prevista (opcional)<input id="date266" type="date"></label>
+ <label>Auditor 1<select id="first266"></select></label><label>Auditor 2 (opcional)<select id="second266"></select></label></div>
+ <p class="small">Selecione os auditores pelo cadastro. A escala vale somente para o mês escolhido.</p>
+ <div class="toolbar"><button type="button" id="save266" class="btn primary">Salvar escala</button><button type="button" id="cancel266" class="btn secondary">Cancelar</button>${old?'<button type="button" class="btn secondary" id="remove266">Retirar deste mês</button>':''}</div><p id="status266" role="status"></p></div>`;
+ const name=by5('sector266'),date=by5('date266'),status=by5('status266');
+ name.value=old?.sector||sector;
+ for(const s of unique268(ed.options))by5('sectors266').appendChild(new Option(label268(s),s));
+ date.min=month+'-01';date.max=month+'-'+new Date(...month.split('-').map(Number),0).getDate();date.value=old?.date||'';
+ for(const [k,field] of [['first','auditor1'],['second','auditor2']]){
+  const sel=by5(k+'266');sel.add(new Option('Selecionar…',''));
+  for(const p of ed.people)sel.add(new Option(p.name+' · '+p.sector,p.id));
+  const found=ed.people.filter(p=>old?.[k]?p.id===old[k]:old?.[field]&&p.name===old[field]);
+  if(found.length===1)sel.value=found[0].id;
+  else if(old?.[field])status.textContent='Confira os auditores da escala anterior antes de salvar.';
+ }
+ by5('cancel266').onclick=()=>panel.replaceChildren();
+ by5('save266').onclick=()=>send('save');
+ if(old)by5('remove266').onclick=()=>send('remove');
+ async function send(mode){
+  const first=by5('first266').value,second=by5('second266').value,target=name.value.trim();
+  if(mode==='save'&&(!target||!first||first===second||!date.checkValidity())){status.textContent='Confira o setor, a data e os auditores. Selecione pessoas diferentes.';return}
+  if(!old&&rows.some(x=>same268(x.sector,target))){status.textContent='Este setor já consta na escala. Use Editar.';return}
+  if(mode==='remove'&&!confirm('Retirar '+target+' da escala de '+month+'?'))return;
+  if(!valid5()||ticket!==stamp5)return;
+  const controls=Array.from(box.parentElement.querySelectorAll('button,input,select')).filter(b=>!b.disabled);
+  controls.forEach(b=>b.disabled=true);status.textContent='Salvando e confirmando no Supabase…';
+  try{
+   const requestId=crypto.randomUUID();
+   if(!portalPostForm({acao:'nucleo_5s_save266',unit,month,sector:target,first,second,date:date.value,mode,revision:String(ed.revision),requestId,creating:old?'0':'1'}))throw Error('Aguarde a sincronização antes de salvar.');
+   for(let i=0;i<9;i++){
+    await new Promise(r=>setTimeout(r,i?2500:1800));
+    if(!valid5()||ticket!==stamp5)return;
+    const reply=await portalJsonp({acao:'nucleo_5s_receipt266',requestId},30000);
+    if(!valid5()||ticket!==stamp5)return;
+    if(!reply?.sucesso)throw Error(reply?.erro||'Não foi possível confirmar.');
+    if(!reply.receipt)continue;
+    if(!reply.receipt.ok)throw Error(reply.receipt.message);
+    if(ticket!==stamp5||!valid5())return;
+
+    if(!old)filter.value='';
+    return await nucleo5sLoadSchedule('Alteração confirmada');
+   }
+   throw Error('Sem confirmação. Consulte a escala antes de repetir.');
+  }catch(e){status.textContent=e.message}
+  finally{controls.forEach(b=>b.disabled=false)}
+ }
+ panel.scrollIntoView({block:'nearest'});
+ }
+ }catch(e){if(ticket===stamp5)box.textContent='Não foi possível consultar a escala. '+e.message}
+}
+function nucleo5sRenderActions(host){
+  host.innerHTML=`
+    <div class="card" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;gap:10px">
+        <div><h3 style="margin:0">Ações do 5S</h3><div class="small">${escapeHtml(nucleo5sUnitLabel(nucleo5sCurrentUnit))}</div></div>
+        <button class="btn secondary" type="button" onclick="nucleo5sShowPanel('home')">Voltar</button>
+      </div>
+      <div class="toolbar" style="margin-top:14px">
+        <select id="nucleo5sActionsSector"><option value="">Todos os setores autorizados</option>${nucleo5sSectorOptions()}</select>
+        <select id="nucleo5sActionsStatus">
+          <option value="open">Pendentes / em andamento</option>
+          <option value="all">Todas</option>
+          <option value="done">Concluídas</option>
+        </select>
+        <button class="btn primary" type="button" onclick="nucleo5sLoadActions()">Consultar</button>
+      </div>
+      <div id="nucleo5sActionsResult" style="margin-top:14px"><div class="small">As ações agora são consultadas no Supabase.</div></div>
+    </div>`;
+}
+
+async function nucleo5sLoadActions(){
+  const box=document.getElementById('nucleo5sActionsResult');
+  const sector=document.getElementById('nucleo5sActionsSector')?.value||'';
+  const status=document.getElementById('nucleo5sActionsStatus')?.value||'open';
+  if(box)box.innerHTML='<div class="small">Consultando registros...</div>';
+  try{
+    const ticket=box.dataset.query=String(Number(box.dataset.query||0)+1);
+    const data=await nucleo5sBackend('nucleo_5s_actions',{sector,status});
+    if(box.dataset.query!==ticket)return;
+    if(!data?.sucesso)throw new Error(data?.erro||'Falha ao consultar ações.');
+    const list=Array.isArray(data.rows)?data.rows:[];
+    if(!list.length){
+      box.innerHTML='<div class="notice success">Nenhuma ação encontrada para os filtros selecionados.</div>';
+      return;
+    }
+    box.innerHTML='<div style="overflow:auto"><table><thead><tr><th>Ação</th><th>Setor</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr></thead><tbody>'+
+      list.map(a=>`<tr><td>${escapeHtml(a.description||'-')}</td><td>${escapeHtml(a.sector||'-')}</td><td>${escapeHtml(a.responsible||'-')}</td><td>${escapeHtml(a.dueDate||'-')}</td><td>${escapeHtml(a.status||'-')}</td></tr>`).join('')+
+      '</tbody></table></div>';
+  }catch(e){
+    if(box)box.innerHTML='<div class="notice danger">Não foi possível consultar as ações: '+escapeHtml(e.message||String(e))+'</div>';
+  }
+}
+
+function nucleo5sRenderHistory(host){
+  const now=new Date();
+  host.innerHTML=`
+    <div class="card" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;gap:10px">
+        <div><h3 style="margin:0">Histórico de pontuações</h3><div class="small">${escapeHtml(nucleo5sUnitLabel(nucleo5sCurrentUnit))}</div></div>
+        <button class="btn secondary" type="button" onclick="nucleo5sShowPanel('home')">Voltar</button>
+      </div>
+      <div class="toolbar" style="margin-top:14px">
+        <select id="nucleo5sHistorySector"><option value="">Todos os setores autorizados</option>${nucleo5sSectorOptions()}</select>
+        <input id="nucleo5sHistoryYear" type="number" min="2020" max="2100" value="2026" style="max-width:130px">
+        <button class="btn primary" type="button" onclick="nucleo5sLoadHistory()">Consultar</button>
+      </div>
+      <div id="nucleo5sHistoryResult" style="margin-top:14px"><div class="small">Escolha o setor ou consulte todos os setores autorizados.</div></div>
+    </div>`;
+  setTimeout(()=>nucleo5sLoadHistory(),0);
+}
+
+async function nucleo5sLoadHistory(){
+  const box=document.getElementById('nucleo5sHistoryResult');
+  const sector=document.getElementById('nucleo5sHistorySector')?.value||'';
+  const year=document.getElementById('nucleo5sHistoryYear')?.value||'';
+  if(box)box.innerHTML='<div class="small">Consultando registros...</div>';
+  try{
+    const ticket=box.dataset.query=String(Number(box.dataset.query||0)+1);
+    const data=await nucleo5sBackend('nucleo_5s_history',{sector,year});
+    if(box.dataset.query!==ticket)return;
+    if(!data?.sucesso)throw new Error(data?.erro||'Falha ao consultar histórico.');
+    const rows=Array.isArray(data.rows)?data.rows:[];
+    const summary=data.summary||{};
+    const enc=v=>escapeHtml(String(v??'—'));
+    const pct=v=>typeof v==='number'?v.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'—';
+    const br=v=>v?v.split('-').reverse().join('/'):'—';
+    const legacy=(data.legacy||[]).map(r=>`<details style="margin:10px 0"><summary>${enc(r.sector)} · ${r.values.length} médias</summary><table><thead><tr><th>Período original</th><th>Coluna</th><th>Média</th></tr></thead><tbody>${r.values.map(x=>'<tr><td>'+enc(x[0])+'</td><td>'+enc(x[2])+'</td><td>'+pct(x[1])+'</td></tr>').join('')}</tbody></table></details>`).join('');
+    const old=legacy?'<hr><h3>Médias antigas da Matriz</h3><p class="small">Série sem ano confirmado, exibida com o acervo de 2026. Os meses repetidos mantêm a ordem e a coluna de origem. Estas médias não entram no total de auditorias nem na pontuação do ciclo.</p>'+legacy:'';
+    const cards=rows.length?`<div class="ro-summary" style="margin:14px 0"><div class="ro-summary-card"><b>${rows.length}</b><span>Auditorias</span></div><div class="ro-summary-card"><b>${pct(summary.average)}</b><span>Média</span></div><div class="ro-summary-card"><b>${pct(summary.best)}</b><span>Melhor resultado</span></div></div>`:'<p>Nenhuma auditoria encontrada para estes filtros.</p>';
+    const senses=['Utilização','Ordenação','Limpeza','Padronização','Autodisciplina'];
+    const list=rows.map(r=>{
+      const rates=(r.senses||[]).map((v,i)=>'<div>'+senses[i]+' <b>'+pct(v)+'</b></div>').join('');
+      const items=(r.items||[]).map(x=>'<tr><td>'+enc(x[0])+'</td><td>'+enc(x[1])+'</td><td>'+enc(x[2])+'</td></tr>').join('');
+      return `<details style="margin:9px 0;border:1px solid #cfdae4;border-radius:12px;padding:14px"><summary style="cursor:pointer"><b>${enc(r.sector)} · ${pct(r.score)}</b> &nbsp; ${enc(br(r.date))} · ${enc(r.status)} · ${enc(r.id)}</summary>
+      <p>Auditores · ${enc([r.auditor1,r.auditor2].filter(Boolean).join(' e ')||'Não informado')}</p>
+      ${r.actual?'<p>Realizada em '+enc(br(r.actual))+'. A data de referência define o ciclo.</p>':''}
+      <div style="display:flex;gap:14px;flex-wrap:wrap">${rates}</div>
+      ${items?'<table style="margin-top:12px"><thead><tr><th>Item</th><th>Avaliação</th><th>Pontos</th></tr></thead><tbody>'+items+'</tbody></table>':'<p class="small">Sem respostas individuais confirmadas para esta auditoria.</p>'}</details>`;
+    }).join('');
+    box.innerHTML='<div class="small">'+enc(data.origin||'Supabase')+(data.origin?' · Acervo de 2026 até 17/12/2026':'')+'</div>'+cards+list+old;
+  }catch(e){
+    if(box)box.innerHTML='<div class="notice danger">Não foi possível consultar o histórico: '+escapeHtml(e.message||String(e))+'</div>';
+  }
+}
+
+function nucleo5sRenderCycle(host){
+  const now=new Date();
+  const month=String(now.getMonth()+1).padStart(2,'0');
+  host.innerHTML=`
+    <div class="card" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;gap:10px">
+        <div><h3 style="margin:0">Resultado do ciclo</h3><div class="small">${escapeHtml(nucleo5sUnitLabel(nucleo5sCurrentUnit))}</div></div>
+        <button class="btn secondary" type="button" onclick="nucleo5sShowPanel('home')">Voltar</button>
+      </div>
+      <div class="toolbar" style="margin-top:14px">
+        <input id="nucleo5sCycleMonth" type="month" value="${now.getFullYear()}-${month}">
+        <select id="nucleo5sCycleSector"><option value="">Todos os setores autorizados</option>${nucleo5sSectorOptions()}</select>
+        <button class="btn primary" type="button" onclick="nucleo5sLoadCycle()">Consultar</button>
+        <button class="btn secondary" type="button" onclick="nucleo5sPrintCycle()">Imprimir</button>
+      </div>
+      <div id="nucleo5sCycleResult" style="margin-top:14px"><div class="small">Resultado consolidado pelo Supabase.</div></div>
+    </div>`;
+  setTimeout(()=>nucleo5sLoadCycle(),0);
+}
+
+async function nucleo5sLoadCycle(){
+  const box=document.getElementById('nucleo5sCycleResult');
+  const month=document.getElementById('nucleo5sCycleMonth')?.value||'';
+  const sector=document.getElementById('nucleo5sCycleSector')?.value||'';
+  if(box)box.innerHTML='<div class="small">Calculando ciclo...</div>';
+  try{
+    const ticket=box.dataset.query=String(Number(box.dataset.query||0)+1);
+    const data=await nucleo5sBackend('nucleo_5s_cycle',{month,sector});
+    if(box.dataset.query!==ticket)return;
+    if(!data?.sucesso)throw new Error(data?.erro||'Falha ao calcular ciclo.');
+    const rows=Array.isArray(data.rows)?data.rows:[];
+    if(!rows.length){
+      box.innerHTML='<div class="notice">Nenhum resultado encontrado neste ciclo.</div>';
+      return;
+    }
+    box.dataset.printTitle='Resultado 5S - '+(data.monthLabel||month||'ciclo');
+    box.innerHTML=`
+      <div id="nucleo5sCyclePrintable">
+        <div style="margin-bottom:12px"><b>${escapeHtml(data.monthLabel||month||'Ciclo')}</b> · ${escapeHtml(nucleo5sUnitLabel(nucleo5sCurrentUnit))}</div>
+        <div style="overflow:auto"><table><thead><tr><th>Setor</th><th>Auditorias</th><th>Média</th><th>Melhor</th><th>Última auditoria</th></tr></thead><tbody>
+          ${rows.map(r=>`<tr><td>${escapeHtml(r.sector||'-')}</td><td>${escapeHtml(String(r.count||0))}</td><td>${r.average!=null?escapeHtml(String(r.average))+'%':'-'}</td><td>${r.best!=null?escapeHtml(String(r.best))+'%':'-'}</td><td>${escapeHtml(r.lastDate||'-')}</td></tr>`).join('')}
+        </tbody></table></div>
+      </div>`;
+  }catch(e){
+    if(box)box.innerHTML='<div class="notice danger">Não foi possível calcular o ciclo: '+escapeHtml(e.message||String(e))+'</div>';
+  }
+}
+
+function nucleo5sPrintCycle(){
+  const printable=document.getElementById('nucleo5sCyclePrintable');
+  if(!printable){alert('Consulte um ciclo antes de imprimir.');return;}
+  const win=window.open('','_blank','width=1000,height=760');
+  if(!win){alert('O navegador bloqueou a janela de impressão.');return;}
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Resultado 5S</title><style>
+    body{font-family:Arial,sans-serif;color:#111;padding:28px}h1{font-size:22px;margin:0 0 18px}
+    table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left}
+    th{background:#f2f2f2}@media print{button{display:none}}
+  </style></head><body><h1>Resultado do ciclo 5S</h1>${printable.innerHTML}<script>window.onload=()=>window.print();<\/script></body></html>`);
+  win.document.close();
+}
+
+
+function key268(value) {
+  var n = String(value == null ? '' : value)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[º°ª]/g, '')
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
+
+  var aliases = {
+    'mecanica': 'manutencao',
+    'manutencao': 'manutencao',
+    'mecanicamanutencao': 'manutencao',
+    'manutencaomecanica': 'manutencao',
+
+    'clicheria': 'clicheria',
+    'clicheriasaladetintas': 'clicheria',
+
+    'recebimento': 'recebimentoalmoxarifado',
+    'almoxarifado': 'recebimentoalmoxarifado',
+    'recebimentoalmoxarifado': 'recebimentoalmoxarifado',
+
+    'servicosgerais': 'servicosgerais',
+    'servicosgeraiscozinhaelimpeza': 'servicosgerais',
+
+    'administrativorh': 'administrativorh',
+    'rh': 'administrativorh',
+
+    'administrativoaquario1': 'administrativoaquario1',
+    'administrativosalaaquario1': 'administrativoaquario1',
+    'administrativoaquario2': 'administrativoaquario2',
+    'administrativosalaaquario2': 'administrativoaquario2',
+    'administrativoaquario3': 'administrativoaquario3',
+    'administrativosalaaquario3': 'administrativoaquario3'
+  };
+
+  return aliases[n] || n;
+}
+
+function same268(a, b) {
+  var ka = key268(a);
+  var kb = key268(b);
+  if (!ka || !kb) return false;
+  if (ka === kb) return true;
+
+  // Aceitar apenas os aliases declarados. Máquinas 2 não equivale a Máquinas 20.
+  return false;
+}
+
+
+function unique268(names){
+ const map=new Map();
+ for(const name of names){const k=key268(name);if(k&&!map.has(k))map.set(k,name)}
+ return [...map.values()]
+}
+function label268(name){
+ const k=key268(name);
+ const labels={'2turno':'2º Turno',acabamento:'Acabamento',acessorios:'Acessórios',administrativorh:'Administrativo (RH)',maquinas1:'Máquinas 1',maquinas2:'Máquinas 2'};
+ if(/^administrativoaquario[123]$/.test(k))return 'Administrativo Aquário '+k.slice(-1);
+ return Object.hasOwn(labels,k)?labels[k]:name.trim().replace(/\s+/g,' ');
+}
+function norm267(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+function possible267(a,t,r,m){
+ if(!a||!a.on||a.limit<1||a.off.includes(m)||a.ban.some(x=>same268(x,t.sector)))return false;
+ if(r.own&&a.origins.some(x=>same268(x,t.sector)))return false;
+ return !t.shift||t.shift===a.shift;
+}
+function issue267(r,m,rows){
+ const used=new Map();
+ for(const t of r.targets){
+  const row=rows.find(x=>x.sector===t.sector);
+  if(!row||!row.first||!!row.second!==(t.count===2))return t.sector+' precisa de '+t.count+' auditor(es).';
+  if(row.first===row.second)return 'Dupla repetindo a mesma pessoa em '+t.sector+'.';
+  const team=[row.first,row.second].filter(Boolean).map(id=>r.people.find(a=>a.id===id));
+  if(team.some(a=>!possible267(a,t,r,m)))return 'Auditor indisponível ou impedido em '+t.sector+'.';
+  if(r.mentor&&team.some(a=>a.level==='novo')&&!team.some(a=>a.level==='experiente'))return 'Falta um experiente em '+t.sector+'.';
+  for(const a of team){
+   used.set(a.id,(used.get(a.id)||0)+1);
+   if(used.get(a.id)>a.limit)return a.name+' excede o limite mensal.';
+  }
+ }
+ return '';
+}
+
+function generate267(r,month,previous,existing){
+ const prior=new Map(),pairs=new Set(),pair=(a,b)=>JSON.stringify([a,b].sort());
+ const idFor=(id,name)=>{
+  if(id)return id;
+  const found=r.people.filter(p=>norm267(p.name)===norm267(name));
+  return found.length===1?found[0].id:null;
+ };
+ for(const x of previous){
+  const ids=[idFor(x.first,x.auditor1),idFor(x.second,x.auditor2)].filter(Boolean);
+  prior.set(key268(x.sector),ids);
+  if(ids.length===2)pairs.add(pair(...ids));
+ }
+ const pools=r.targets.map(t=>{
+  const valid=r.people.filter(a=>possible267(a,t,r,month)),choices=[];
+  function add(team){
+   if(r.mentor&&team.some(p=>p.level==='novo')&&!team.some(p=>p.level==='experiente'))return;
+   const ids=team.map(x=>x.id),key=ids.length===2?pair(...ids):'';
+   const penalty=(r.pairs&&pairs.has(key)?10:0)+(r.rotate?ids.filter(x=>(prior.get(key268(t.sector))||[]).includes(x)).length*8:0);
+   choices.push({team,key,penalty});
+  }
+  valid.forEach((a,i)=>{if(t.count===1)add([a]);else for(let j=i+1;j<valid.length;j++)add([a,valid[j]])});
+  return {t,choices};
+ });
+ let best=Infinity,plan=[];
+ for(let round=0;round<48;round++){
+  const used=new Map(),duos=new Set(),placed=new Map();let cost=0;
+  const order=pools.map(v=>({...v,w:v.choices.length*(1+Math.random()*.45)})).sort((a,b)=>a.w-b.w);
+  for(const {t,choices} of order){
+   let min=Infinity,pick=null,fee=0;
+   for(const c of choices){
+    if(c.team.some(a=>(used.get(a.id)||0)>=a.limit))continue;
+    const amount=c.penalty+(r.pairs&&c.key&&duos.has(c.key)?10:0)+(r.balance?c.team.reduce((v,a)=>v+2*(used.get(a.id)||0),0):0);
+    const value=amount+Math.random()*(1+round%9);
+    if(value<min){min=value;pick=c;fee=amount}
+   }
+   if(!pick){cost+=100000;continue}
+   cost+=fee;duos.add(pick.key);
+   pick.team.forEach(a=>used.set(a.id,(used.get(a.id)||0)+1));placed.set(t.sector,pick.team);
+  }
+  if(cost<best){
+   best=cost;
+   plan=r.targets.map(t=>{const team=placed.get(t.sector)||[];return {sector:t.sector,first:team[0]?.id||'',second:team[1]?.id||'',date:existing.find(x=>same268(x.sector,t.sector))?.date||''}});
+  }
+  if(best===0)break;
+ }
+ return plan;
+}
+
+async function planner267(ed,month,unit){
+ const box=by5('schedule266'),ticket=++stamp5;
+ const active=()=>ticket===stamp5&&valid5()&&box===by5('schedule266');
+ box.textContent='Carregando regras e escala anterior…';
+ let d;
+ try{d=await nucleo5sBackend('nucleo_5s_rules267',{month})}
+ catch(e){if(active())box.textContent='Não foi possível abrir as regras. Confira a tabela V267 e a API de teste. '+e.message;return}
+ if(!active())return;
+ const esc=x=>escapeHtml(String(x??'')),e=by5;
+ if(!d.seed272){box.textContent='Atualize a implantação do Apps Script de teste para a V272.';return}
+ const cfg=d.rules||{targets:[],people:[],balance:true,pairs:true,rotate:true,mentor:false,own:true};
+ const people=d.people.map(p=>{
+  const saved=cfg.people.find(a=>a.id===p.id);
+  const seed=p.seed272;
+  return {on:!seed||(!seed.status&&!seed.check),limit:seed?.limit??2,shift:seed?.shift||'',level:'',off:[],ban:seed?.sectors||[],...saved,...p};
+ });
+ const targets=cfg.targets.map(x=>({...x}));
+ const all=unique268([...targets.map(x=>x.sector),...d.rows.map(x=>x.sector),...d.before.map(x=>x.sector),...ed.options,...people.flatMap(a=>a.ban)]).sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ const shift=['','1','2','Comercial'];
+ const opts=(values,sel,labels=values)=>values.map((v,i)=>`<option value="${esc(v)}" ${sel===v?'selected':''}>${esc(labels[i])}</option>`).join('');
+ const check=(id,text,v)=>`<label><input type="checkbox" id="${id}" ${v?'checked':''}> ${text}</label>`;
+ const badge=d.rules?'Revisão '+d.version:'Sugestões iniciais · confirme antes de gerar';
+ box.innerHTML=`<style>
+ #people267 .row269{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #edf0f3}
+ #people267 .row269 label{flex-wrap:nowrap;font-weight:600;min-width:0;overflow-wrap:anywhere}
+ #people267 .row269 input{flex:none}
+ #people267 .row269 button{background:#f8eff2;border:0;border-radius:8px;padding:8px 12px;color:var(--wine);font-weight:600;font-size:13px;cursor:pointer}
+ #people267 button[aria-expanded=true]{background:var(--wine);color:white}
+ #people267 .edit269{background:#faf8f9;padding:14px;border-radius:10px;margin:3px 0 8px}
+ #people267 .fields269{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:12px 0}
+ #people267 .fields269 label{display:grid;grid-template-columns:100%}
+ #people267 .fields269 select{width:100%}
+ #people267 .bans269{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px;margin-top:10px}
+ #people267 .bans269 label{flex-wrap:nowrap}
+ #people267 .bans269 input{flex:none}
+ #plan267{--wine:#80294a;line-height:1.5;color:#233852}
+ #plan267 details,#plan267 .sheet267{border:1px solid #d9e1ea;background:white;border-radius:14px;padding:14px;margin:12px 0}
+ #plan267 summary{cursor:pointer;font-weight:700;color:#273d57}
+ #plan267 label{display:flex;gap:7px;align-items:center;flex-wrap:wrap;font-size:13px}
+ #plan267 input[type=checkbox]{width:17px;height:17px;accent-color:var(--wine);margin:0}
+ #plan267 select,#plan267 input:not([type=checkbox]){min-width:0;max-width:100%;padding:8px;border:1px solid #ccd6df;border-radius:8px}
+ #plan267 .grid267{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px;margin:12px 0}
+ #plan267 .line267{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #edf0f4}
+ #plan267 .line267>label:first-child,#plan267 .line267>b{flex:1 0 160px}
+ #plan267 .line267 select{max-width:min(260px,100%)}
+ #plan267 .info267{padding:12px;background:#f9eff3;border-radius:10px;color:#732540;margin:12px 0}
+ #plan267 small{color:#53667c}
+ </style><div id="plan267"><div class="line267"><b>Planejar · ${nucleo5sUnitLabel(unit)} · ${month.split('-').reverse().join('/')}</b><button type="button" class="btn secondary" id="back267">Voltar à escala</button></div>
+ <p>As regras valem para a unidade. Afastamentos e publicação valem para o mês selecionado. Salvar regras mantém as escalas publicadas.</p>
+ <small>${badge}</small>
+ <div id="setup267">
+ <details open><summary>1 · Regras de distribuição</summary>
+ <h4>Impedimentos</h4><div class="grid267">${check('own267','Bloquear o próprio setor',cfg.own)}${check('mentor267','Iniciante exige dupla com experiente',cfg.mentor)}</div>
+ <h4>Preferências</h4><div class="grid267">${check('balance267','Equilibrar a quantidade por pessoa',cfg.balance)}${check('pairs267','Evitar repetir duplas',cfg.pairs)}${check('rotate267','Evitar o setor do mês anterior',cfg.rotate)}</div>
+ <small>O rodízio usa o mês anterior quando os auditores podem ser identificados. Uma preferência pode ceder para completar a escala.</small></details>
+ <details><summary>2 · Setores e quantidade de auditores</summary>
+ <p>Marque os setores que precisam de auditoria. Para exigir um turno específico, escolha o turno na linha do setor.</p>
+ <div class="line267"><input id="new267" placeholder="Nome de outro setor" maxlength="100"><button type="button" class="btn secondary" id="plus267">Adicionar setor</button></div><div id="targets267"></div></details>
+ <details><summary>3 · Auditores e disponibilidade</summary>
+ <p>Inclui a lista de auditores do 5S de dezembro de 2026. Confira os nomes sem vínculo antes de marcá-los. Em Configurar, preencha o setor de origem. Salve as regras para confirmar.</p>
+ <details><summary>+ Incluir auditor</summary><div class="toolbar"><input id="lookup270" placeholder="Digite parte do nome"><button type="button" class="btn secondary" id="search270">Buscar no Núcleo</button></div><div id="hits270" role="status"></div>
+ <h4>Sem conta no Núcleo</h4><p>Inclua a pessoa apenas na escala 5S. O cadastro não concede acesso ao sistema.</p>
+ <div class="fields269" style="display:flex;flex-wrap:wrap;align-items:end;gap:10px">
+ <label>Nome<input id="name271" maxlength="90" placeholder="Nome completo"></label>
+ <label>Setor de origem<input id="sector271" list="sectors271" maxlength="100" placeholder="Digite ou selecione"></label>
+ <datalist id="sectors271">${all.map(x=>'<option value="'+esc(label268(x))+'"></option>').join('')}</datalist>
+ <button type="button" class="btn secondary" id="add271">Incluir sem conta</button></div><div id="note271" role="status"></div></details>
+ <p id="empty270" ${people.length?'hidden':''}>Nenhum auditor vinculado nesta unidade. Use Incluir auditor.</p>
+ <input type="search" placeholder="Buscar pessoa ou setor" id="find267"><div id="people267"></div></details>
+ </div><div id="stats267" class="info267"></div>
+ <div class="toolbar"><button id="saveRules267" type="button" class="btn secondary">Salvar regras</button><button id="generate267" type="button" class="btn primary">Gerar sugestão</button><button type="button" class="btn secondary" id="existing267">Ajustar escala atual</button></div>
+ <div id="feedback267" role="status"></div><div id="draft267"></div></div>`;
+
+ const msg=text=>{e('feedback267').textContent=text};
+ let dirty=d.stale||!d.rules||people.some(p=>!cfg.people.some(a=>a.id===p.id))||d.rules.people.some(x=>!people.some(y=>y.id===x.id)),plan=null;
+ function target(name,i){
+  const t=targets.find(x=>x.sector===name);
+  e('targets267').insertAdjacentHTML('beforeend',`<div class="line267">${check('use267_'+i,esc(label268(name)),!!t)}<select aria-label="Quantidade" id="count267_${i}">${opts([1,2],t?.count||2,['1 auditor','2 auditores'])}</select><select aria-label="Turno" id="shift267_${i}">${opts(shift,t?.shift||'',['Qualquer turno','1º turno','2º turno','Comercial'])}</select></div>`);
+ }
+ function ban(a,i,s,j){return check('ban267_'+i+'_'+j,esc(label268(s)),a.ban.some(x=>same268(x,s)))}
+ all.forEach(target);
+ function render270(a,i){
+  const div=document.createElement('div');div.dataset.search=norm267(a.name+' '+a.sector);
+  div.innerHTML=`<div class="row269">${check('on267_'+i,esc(a.name)+(a.external?' <small style="color:#80294a">Sem vínculo</small>':''),a.on)}
+   ${a.seed272?.status?'<small>'+esc(a.seed272.status)+' no cadastro de origem</small>':''}
+   <button type="button" aria-expanded="false" aria-controls="person269_${i}" aria-label="Configurar ${esc(a.name)}">Configurar</button></div>
+   <div class="edit269" id="person269_${i}" hidden>
+   ${a.external?'<label>Setor de origem<input id="origin272_'+i+'" list="sectors271" maxlength="100" value="'+esc(a.sector)+'"></label>':'<small>'+esc(a.sector||'Setor não informado')+'</small>'}
+   ${a.seed272?.duplicate?'<small>Existe conta com esse nome. Confira em Buscar no Núcleo antes de selecionar.</small>':''}
+   <div class="fields269"><label>Turno<select id="turn267_${i}">${opts(shift,a.shift,['Sem turno definido','1º turno','2º turno','Comercial'])}</select></label>
+   <label>Classificação<select id="level267_${i}">${opts(['','novo','experiente'],a.level,['Sem classificação','Iniciante','Experiente'])}</select></label>
+   <label>Limite mensal<input type="number" min="0" max="120" id="limit267_${i}" value="${a.limit}"></label>
+   ${check('off267_'+i,'Indisponível neste mês',a.off.includes(month))}</div>
+   <b>Não pode auditar</b><div class="bans269" id="banlist267_${i}">${all.map((s,j)=>ban(a,i,s,j)).join('')}</div></div>`;
+  const btn=div.querySelector('button'),panel=div.querySelector('.edit269');
+  btn.onclick=()=>{
+   const open=panel.hidden;
+   if(open)e('people267').querySelector('button[aria-expanded=true]')?.click();
+   panel.hidden=!open;btn.setAttribute('aria-expanded',String(open));
+   btn.textContent=open?'Fechar':'Configurar';btn.setAttribute('aria-label',btn.textContent+' '+a.name);
+  };
+  e('people267').appendChild(div);
+ }
+ people.forEach(render270);
+ e('add271').onclick=()=>{
+  const name=e('name271').value.trim().replace(/\s+/g,' '),sector=e('sector271').value.trim(),note=e('note271');
+  if(norm267(name).length<2||!/[a-z]/.test(norm267(name))||!norm267(sector)||/[<>]/.test(name+sector)){note.textContent='Preencha o nome e o setor de origem.';return}
+  if(people.some(a=>norm267(a.name)===norm267(name))){note.textContent='Essa pessoa já está na lista. Confira o cadastro.';return}
+  const member={id:'ext:'+unit+':'+norm267(name),name,sector,origins:[sector],external:true,on:true,limit:2,shift:'',level:'',off:[],ban:[]};
+  render270(member,people.length);people.push(member);
+  e('empty270').hidden=true;e('find267').value='';e('find267').oninput({target:e('find267')});
+  e('name271').value='';e('sector271').value='';
+  note.textContent=name+' incluído na lista. Clique em Salvar regras para confirmar.';change();
+ };
+ e('search270').onclick=async()=>{
+  const q=e('lookup270').value.trim(),hits=e('hits270');
+  if(norm267(q).length<2){hits.textContent='Digite pelo menos duas letras.';return}
+  hits.textContent='Buscando…';
+  try{
+   const {candidates}=await nucleo5sBackend('nucleo_5s_rules267',{month,lookup270:q});
+   if(!active()||e('lookup270').value.trim()!==q)return;
+   hits.textContent='Nenhuma nova conta encontrada. Refine a busca.';
+   for(const a of candidates.filter(x=>!people.some(y=>y.id===x.id))){
+    if(!hits.childElementCount)hits.textContent='';
+    const b=document.createElement('button');b.type='button';b.className='btn secondary';
+    b.textContent='+ '+a.name+' · '+a.sector;
+    b.onclick=()=>{
+     if(people.some(x=>x.id===a.id))return;
+     const member={...a,on:true,limit:2,shift:'',level:'',off:[],ban:[]};
+     render270(member,people.length);people.push(member);
+     e('empty270').hidden=true;e('find267').value='';e('find267').oninput({target:e('find267')});
+     hits.textContent='Auditor incluído. Salve as regras para confirmar.';change();
+    };
+    hits.appendChild(b);
+   }
+  }catch(err){hits.textContent=err.message}
+ };
+ e('lookup270').oninput=()=>e('hits270').replaceChildren();
+ e('find267').oninput=ev=>{for(const el of e('people267').children)el.hidden=!el.dataset.search.includes(norm267(ev.target.value))};
+ function read(){
+  const r={manual271:true,targets:[],people:[]};
+  for(const k of ['own','mentor','balance','pairs','rotate'])r[k]=e(k+'267').checked;
+  all.forEach((sector,i)=>{if(e('use267_'+i).checked)r.targets.push({sector,count:+e('count267_'+i).value,shift:e('shift267_'+i).value})});
+  people.forEach((a,i)=>{
+   const off=a.off.filter(x=>x!==month);if(e('off267_'+i).checked)off.push(month);
+   r.people.push({id:a.id,...(a.external?{name:a.name,sector:e('origin272_'+i).value.trim()}:{}),on:e('on267_'+i).checked,limit:Number(e('limit267_'+i).value),off,ban:all.filter((s,j)=>e('ban267_'+i+'_'+j).checked),shift:e('turn267_'+i).value,level:e('level267_'+i).value});
+  });return r;
+ }
+ function stats(){
+  const r=read(),active=r.people.filter(a=>a.on&&!a.off.includes(month)&&a.limit>0);
+  e('stats267').textContent=r.targets.length+' setores · '+r.targets.reduce((n,t)=>n+t.count,0)+' vagas · '+active.length+' participantes disponíveis · capacidade de '+active.reduce((n,a)=>n+a.limit,0)+' auditorias individuais';
+  e('generate267').disabled=dirty;e('existing267').disabled=dirty||!d.rows.length;
+ }
+ function change(){dirty=true;plan=null;e('draft267').replaceChildren();stats();msg('Salve as regras para gerar uma nova sugestão.')}
+ e('setup267').oninput=ev=>{if(!['find267','new267','lookup270','name271','sector271'].includes(ev.target.id))change()};
+ e('plus267').onclick=()=>{
+  const s=e('new267').value.trim();if(!key268(s))return;
+  const idx=all.findIndex(x=>same268(x,s));
+  if(idx>=0){const field=e('use267_'+idx);field.focus();msg('Setor já cadastrado como '+label268(all[idx])+'.');return;}
+  const j=all.push(s)-1;target(s,j);e('use267_'+j).checked=true;
+  people.forEach((a,i)=>e('banlist267_'+i).insertAdjacentHTML('beforeend',ban(a,i,s,j)));e('new267').value='';change();
+ };
+ stats();
+ if(dirty)msg('Revise os participantes e salve as regras antes de gerar.');
+ e('back267').onclick=()=>{if(!dirty&&!plan||confirm('Sair do planejamento sem salvar as alterações pendentes?'))nucleo5sLoadSchedule()};
+ async function send(mode,data){
+  if(!active())return;
+  const buttons=Array.from(box.parentElement.querySelectorAll('input,select,button')).filter(x=>!x.disabled);
+  buttons.forEach(x=>x.disabled=true);
+  const out=e('feedback267');out.textContent='Confirmando gravação…';
+  try{
+   const requestId=crypto.randomUUID();
+   if(!portalPostForm({acao:'nucleo_5s_save266',unit,month,requestId,mode,version:String(d.version),revision:String(d.revision),data:JSON.stringify(data)}))throw Error('Aguarde a sincronização do Núcleo.');
+   for(let i=0;i<10;i++){
+    await new Promise(resolve=>setTimeout(resolve,2000));if(!active())return;
+    const reply=await portalJsonp({acao:'nucleo_5s_receipt266',requestId},30000);
+    if(!active())return;
+    if(!reply?.sucesso)throw Error(reply?.erro||'Falha na confirmação.');
+    if(!reply.receipt)continue;
+    if(!reply.receipt.ok)throw Error(reply.receipt.message);
+    if(mode==='rules267'){await planner267(ed,month,unit);if(e('feedback267'))msg('Regras salvas. Você já pode gerar a sugestão.')}
+    else{e('filter266').value='';await nucleo5sLoadSchedule('Escala aprovada e publicada')}
+    return;
+   }
+   throw Error('Sem confirmação. Consulte novamente antes de repetir.');
+  }catch(err){out.textContent=err.message;out.scrollIntoView({block:'nearest'})}
+  finally{buttons.forEach(x=>x.disabled=false)}
+ }
+ e('saveRules267').onclick=()=>{
+  const r=read(),idx=r.people.findIndex(a=>a.on&&a.id.startsWith('ext:')&&!norm267(a.sector));
+  if(idx>=0){
+   const input=e('origin272_'+idx);e('find267').value='';e('find267').oninput({target:e('find267')});
+   input.closest('details').open=true;
+   if(input.closest('.edit269').hidden)e('people267').children[idx].querySelector('button').click();
+   input.focus();msg('Informe o setor de origem de '+people[idx].name+'.');return;
+  }
+  send('rules267',r);
+ };
+ e('generate267').onclick=()=>preview(false);
+ e('existing267').onclick=()=>preview(true);
+ function preview(existing){
+  if(dirty)return;
+  if(!cfg.targets.length||!cfg.people.some(a=>a.on)){msg('Marque setores e participantes e salve as regras.');return}
+  const excluded=d.rows.filter(x=>!cfg.targets.some(t=>key268(t.sector)===key268(x.sector)));
+  function match(id,name){
+    if(id)return id;
+    const found=cfg.people.filter(a=>norm267(name)===norm267(a.name));
+    return found.length===1?found[0].id:'';
+  }
+  plan=existing?cfg.targets.map(t=>{
+    const row=d.rows.find(r=>key268(r.sector)===key268(t.sector))||{};
+    return {sector:t.sector,first:match(row.first,row.auditor1),second:match(row.second,row.auditor2),date:row.date||''};
+  }):generate267(cfg,month,d.before,d.rows);
+  const root=e('draft267');
+  root.innerHTML=`<div class="sheet267"><h3>Sugestão · ${esc(month)}</h3><p>Revise todas as linhas. Publicar substitui a escala inteira deste mês. As versões anteriores ficam registradas.</p>
+  ${plan.map((x,i)=>`<div class="line267"><b>${esc(x.sector)}</b>${['first','second'].slice(0,cfg.targets[i].count).map(k=>{
+    const eligible=cfg.people.filter(a=>possible267(a,cfg.targets[i],cfg,month));
+    return '<select aria-label="'+k+'" id="'+k+i+'p267"><option value="">Escolher auditor</option>'+opts(eligible.map(a=>a.id),x[k],eligible.map(a=>a.name+' · '+a.sector))+'</select>'
+   }).join('')}<input type="date" aria-label="Data prevista" id="day267_${i}" value="${esc(x.date)}"></div>`).join('')}
+   <div class="info267" id="warning267"></div><button type="button" class="btn primary" id="publish267">Aprovar e publicar escala</button></div>`;
+  function validate(){
+   plan.forEach((x,i)=>{x.first=e('first'+i+'p267').value;x.second=e('second'+i+'p267')?.value||'';x.date=e('day267_'+i).value});
+   const problem=(excluded.length?'Inclua nas regras os setores já escalados ou ajuste a seleção antes de publicar. '+excluded.map(x=>x.sector).join(', '):'')||issue267(cfg,month,plan)||(plan.some(x=>x.date&&!x.date.startsWith(month+'-'))?'Ajuste as datas para o mês escolhido.':'');
+   e('warning267').textContent=problem||'Sugestão pronta para sua aprovação. A data é opcional.';
+   e('publish267').disabled=!!problem;return !problem;
+  }
+  root.onchange=validate;validate();
+  e('publish267').onclick=()=>{if(validate()&&confirm('Publicar a escala completa de '+month+' em '+nucleo5sUnitLabel(unit)+' no teste?'))send('publish267',plan)};
+  root.scrollIntoView({block:'start'});
+ };
+}
+
