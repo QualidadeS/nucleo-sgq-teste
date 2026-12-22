@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- NUCLEO_TESTE_V278 -->
+<!-- NUCLEO_TESTE_V279 -->
 <html lang="pt-BR"><head>
 <link rel="manifest" href="./manifest.webmanifest?v=3">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/nucleo-180.png">
@@ -3842,7 +3842,7 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
   <div style="padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
     <div>
       <div class="overview-eyebrow">QUALIDADE</div>
-      <h2 style="margin:4px 0 0">Centro 5S · Teste 278</h2>
+      <h2 style="margin:4px 0 0">Centro 5S · Teste 279</h2>
       <p class="small" style="margin:5px 0 0">Escalas de teste no Supabase. As simulações ficam neste navegador. Use dados fictícios.</p>
     </div>
     <div id="audit5sUnitSwitcher" style="display:flex;gap:8px;flex-wrap:wrap">
@@ -3854,37 +3854,51 @@ html[data-nucleo-theme="dark"] :is(.side-item,.small,.help,.crumbs,.label){color
   <div style="padding:16px 18px">
     <div id="audit5sConfigNotice" class="hidden" style="margin-bottom:14px;padding:14px;border:1px solid #f3c86b;background:#fff8e6;border-radius:12px"></div>
 
-    <div id="audit5sHubCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(184px,1fr));gap:12px">
-      <button class="card" type="button" onclick="nucleo5sShowPanel('audit')" style="text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">AUDITORIA</div><h3 style="margin:6px 0">Simular auditoria 5S</h3>
-        <div class="small">Preencher o checklist e guardar um rascunho neste navegador.</div>
-      </button>
-      <button class="card" type="button" onclick="nucleo5sShowPanel('tutorial')" style="text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">ORIENTAÇÃO</div><h3 style="margin:6px 0">Como realizar a auditoria</h3>
-        <div class="small">Passo a passo rápido para auditor e responsável pelo setor.</div>
-      </button>
-      <button class="card" type="button" onclick="nucleo5sShowPanel('schedule')" style="text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">CRONOGRAMA</div><h3 style="margin:6px 0">Cronograma do mês</h3>
-        <div class="small">Consultar a escala do mês por setor e unidade.</div>
-      </button>
-      <button class="card" type="button" onclick="nucleo5sShowPanel('rules')" style="display:none;text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">PLANEJAMENTO</div><h3 style="margin:6px 0">Auditores e regras</h3>
-        <div class="small">Gerenciar auditores, definir regras e gerar a escala.</div>
-      </button>
-      <button class="card" type="button" onclick="nucleo5sShowPanel('actions')" style="text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">AÇÕES</div><h3 style="margin:6px 0">Ações pendentes</h3>
-        <div class="small">Consultar pendências por setor e acompanhar prazos.</div>
-      </button>
-      <button class="card" type="button" onclick="nucleo5sShowPanel('history')" style="text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">HISTÓRICO</div><h3 style="margin:6px 0">Histórico de pontuações</h3>
-        <div class="small">Acompanhar evolução por setor, ciclo e unidade.</div>
-      </button>
-      <button class="card" type="button" onclick="nucleo5sShowPanel('cycle')" style="text-align:left;padding:16px;cursor:pointer">
-        <div class="overview-eyebrow">RESULTADO</div><h3 style="margin:6px 0">Resultado do ciclo</h3>
-        <div class="small">Ver o resultado consolidado da auditoria e imprimir.</div>
-      </button>
-    </div>
+<style>#audit5sHubCards{flex-wrap:wrap;gap:5px;border-bottom:1px solid #dbe3eb;padding-bottom:10px}
 
+#audit5sHubCards button{background:transparent;border:0;color:#41556b;font:inherit;font-size:14px;cursor:pointer;padding:10px 13px;border-radius:9px;font-weight:600}
+#audit5sHubCards button:hover{background:#edf3f8}
+#audit5sHubCards button[aria-current=page]{background:#0b5086;color:white}
+#dash279{--line:#dfe7ed;color:#192f45;container-type:inline-size;font-size:14px}
+#dash279 .top279,#dash279 .filters279,#dash279 .mine279{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+#dash279 .filters279{align-items:end;justify-content:flex-start}
+#dash279 label{display:grid;gap:5px;font-size:12px;font-weight:600}
+#dash279 :is(select,input,.btn){width:auto;max-width:100%;min-width:0;margin:0;padding:0 11px;height:38px;font-size:13px;border:1px solid #ccd9e4;border-radius:9px;background:white;color:#183e61}
+#dash279 h2,#dash279 h3{margin:0;color:#173653;font-size:19px}
+#dash279 h3{font-size:16px}
+#dash279 small{display:block;color:#586d80;font-size:12px;line-height:1.5;margin-top:5px}
+#dash279 .mine279{margin-top:13px;padding:10px 15px;border-radius:12px;background:#e9f4fa;color:#16476a;justify-content:flex-start}
+#dash279 .mine279 button{margin-left:auto}
+#dash279 .metrics279,#dash279 .cols279{display:grid;gap:12px;margin:14px 0;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+#dash279 .cols279{grid-template-columns:minmax(0,1.75fr) minmax(310px,1fr)}
+#dash279 .box279{min-width:0;background:#fff;border:1px solid var(--line);border-radius:15px;padding:17px}
+#dash279 .metric279 strong{font-size:29px;display:block;margin-top:7px;line-height:1.1;font-variant-numeric:tabular-nums}
+#dash279 .metric279 small:first-child{margin:0;font-size:13px;font-weight:600}
+#dash279 .good279{color:#106d59;background:#f1faf6}
+#dash279 .blue279{color:#15598e;background:#f0f6fc}
+#dash279 .bad279{color:#ab382d}
+#dash279 .track279{height:7px;background:#edf2f6;border-radius:6px;overflow:hidden;margin:14px 0}
+#dash279 .track279 i{background:#18816e;display:block;height:100%;border-radius:6px}
+#dash279 .scroll279,#dash279 .alerts279{overflow:auto;max-height:315px;margin:12px 0}
+#dash279 table{width:100%;min-width:585px;border-collapse:collapse;table-layout:auto}
+#dash279 th,#dash279 td{padding:11px 8px;font-size:13px;text-align:left;border-bottom:1px solid var(--line);white-space:normal}
+#dash279 th{background:#f4f7fa;position:sticky;top:0;font-size:11px;text-transform:uppercase;color:#47647e}
+#dash279 .chip279{white-space:nowrap;border-radius:20px;padding:4px 9px;background:#edf1f7;font-size:12px;font-weight:600}
+#dash279 .done{background:#def5e9;color:#0f6754}
+#dash279 .pending{background:#fff2d6;color:#81510d}
+#dash279 .late{background:#fce5e0;color:#9c3424}
+#dash279 .alerts279 p{margin:0;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#dash279 .chart279{overflow:auto;margin:14px 0}
+#dash279 svg{display:block;width:100%;min-width:490px;max-height:245px;font:11px system-ui;fill:#3b5068}
+#dash279 summary{cursor:pointer;color:#17537f;font-weight:600}
+#dash279 .sense279,#dash279 .rank279 summary{display:grid;align-items:center;gap:14px;grid-template-columns:118px 1fr 68px;font-size:13px;margin-top:6px}
+#dash279 .sense279 .track279 i{background:#23689a}
+#dash279 .rank279 summary{grid-template-columns:minmax(150px,1fr) 2fr 80px 95px;border-top:1px solid var(--line);padding:5px 0}
+#dash279 .rank279 summary span:last-child,#dash279 .sense279 b{text-align:right}
+@container(max-width:900px){#dash279 .cols279{grid-template-columns:1fr}}
+@container(max-width:560px){#dash279 .metrics279{grid-template-columns:1fr 1fr}#dash279 .box279{padding:12px}#dash279 .rank279 summary{grid-template-columns:1fr 60px 75px;gap:6px;padding:12px 0}#dash279 .rank279 .track279{display:none}#dash279 .filters279 label{width:100%}#dash279 .filters279{width:100%}#dash279 .sense279{gap:5px;grid-template-columns:100px 1fr 59px}#dash279 .metric279 strong{font-size:24px}}
+</style>
+<nav id="audit5sHubCards" aria-label="Centro 5S" style="display:none"><button type="button" data-tab279="home" onclick="nucleo5sShowPanel('home')">Visão geral</button><button type="button" data-tab279="audit" onclick="nucleo5sShowPanel('audit')">Simular auditoria</button><button type="button" data-tab279="schedule" onclick="nucleo5sShowPanel('schedule')">Cronograma</button><button type="button" data-tab279="rules" onclick="nucleo5sShowPanel('rules')">Auditores e regras</button><button type="button" data-tab279="actions" onclick="nucleo5sShowPanel('actions')">Ações</button><button type="button" data-tab279="history" onclick="nucleo5sShowPanel('history')">Histórico</button><button type="button" data-tab279="cycle" onclick="nucleo5sShowPanel('cycle')">Resultados</button><button type="button" data-tab279="tutorial" onclick="nucleo5sShowPanel('tutorial')">Ajuda</button></nav>
     <div id="audit5sPanel" style="margin-top:16px"></div>
   </div>
 </section>
@@ -6382,7 +6396,7 @@ function renderSupplierIndicatorsWorkspace(){
 <script src="assets/modules-v2/ro/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/pdca/module.js?v=20261124-pdca-prioridades"></script>
 <script src="assets/modules-v2/sac/module.js?v=20261023-modular-full-test-v4-safe"></script>
-<script src="assets/modules-v2/audit5s/centro-teste-278.js"></script>
+<script src="assets/modules-v2/audit5s/centro-teste-279.js"></script>
 <script src="assets/modules-v2/equipment/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/training/module.js?v=20261023-modular-full-test-v4-safe"></script>
 <script src="assets/modules-v2/documents/module.js?v=20261023-modular-full-test-v4-safe"></script>
